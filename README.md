@@ -156,6 +156,22 @@ Invoke-Pester ./tests
 
 The tests cover the sample scenario end to end, every input path (Purview CSV, Extractor-Suite CSV, concatenated JSON, JSONL, portal CSV sign-ins, the UAL-logon fallback, lossy AuditData-only CSV), de-duplication, time filters, and HTML escaping of hostile content. GitHub Actions runs them on Windows and Linux.
 
+## Citing
+
+If you use BecTriage in research, reports or publications, please cite it. GitHub's **Cite this repository** button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX:
+
+```bibtex
+@software{jones_bectriage_2026,
+  author  = {Jones, Tyler Lee},
+  title   = {BecTriage and BecCollect: collection and offline triage of Microsoft 365 business email compromise},
+  year    = {2026},
+  version = {0.2.0},
+  url     = {https://github.com/0xGrimnir/bec-triage}
+}
+```
+
 ## License
 
-MIT. See [LICENSE](LICENSE). Not affiliated with Microsoft or Invictus Incident Response. Use only on data you are authorised to investigate.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). You may use, modify and redistribute the software, including commercially; redistributed and modified versions must keep the attribution in NOTICE crediting the original software and its author, Tyler Lee Jones.
+
+Not affiliated with Microsoft or Invictus Incident Response. Use only on data you are authorised to investigate.

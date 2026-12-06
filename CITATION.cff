@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "BecTriage and BecCollect: collection and offline triage of Microsoft 365 business email compromise"
+type: software
+authors:
+  - family-names: "Jones"
+    given-names: "Tyler Lee"
+repository-code: "https://github.com/0xGrimnir/bec-triage"
+url: "https://github.com/0xGrimnir/bec-triage"
+license: Apache-2.0
+version: "0.2.0"
+date-released: "2026-12-05"
+keywords:
+  - digital forensics
+  - incident response
+  - business email compromise
+  - Microsoft 365
+  - Entra ID
+abstract: >-
+  PowerShell modules for Microsoft 365 business email compromise investigations:
+  BecCollect gathers audit, sign-in, message trace and configuration evidence
+  read-only with a hashed manifest, and BecTriage correlates it offline into
+  scored findings, posture gaps and per-account response plans.
