@@ -53,3 +53,9 @@ Fields: `activityDateTime, activityDisplayName, category, result, resultReason, 
 ## Message trace — `Get-MessageTraceLog`
 
 `Get-MessageTraceV2` objects per user, `<user>-MTL.csv`; `Received` converted to ISO 8601 UTC. Standard columns: `Received, SenderAddress, RecipientAddress, Subject, Status, FromIP, ToIP, Size, MessageId, MessageTraceId`.
+
+BecCollect writes the same fields as JSON lines (`<user>-MTL.jsonl`), and inbox rules as `InboxRules.jsonl` with the `Get-MailboxRules` fields above. Any flat JSON or JSON-lines file whose fields are those of a table on this page is read the same way as the CSV.
+
+## Tenant domains — BecCollect `Domains.csv`
+
+Graph v1.0 `domains`: `Id, IsVerified, IsDefault, IsInitial, AuthenticationType, SupportedServices`. Verified domains become the tenant's own domains when `-TenantDomain` is not given.

@@ -3,16 +3,12 @@
 
 function ConvertTo-BtKey { param([string]$Header) ($Header -replace "^﻿", '' -replace '\s+', ' ').Trim().Trim('"').ToLowerInvariant() }
 
-function Read-BtCsvRows {
-    # CSV -> list of case-insensitive hashtables keyed by normalised header
-    param([string]$Path)
-    $rows = New-BtList
-    foreach ($r in (Import-Csv -LiteralPath $Path)) {
-        $h = @{}
-        foreach ($p in $r.PSObject.Properties) { $h[(ConvertTo-BtKey $p.Name)] = $p.Value }
-        $rows.Add($h)
-    }
-    return , $rows
+function ConvertTo-BtRow {
+    # One record (CSV row or flat JSON object) -> case-insensitive hashtable keyed by normalised header
+    param($Record)
+    $h = @{}
+    foreach ($p in $Record.PSObject.Properties) { $h[(ConvertTo-BtKey $p.Name)] = $p.Value }
+    return $h
 }
 
 function Read-BtJsonDocuments {
@@ -73,6 +69,7 @@ function Get-BtCsvKind {
     if ((& $has 'role') -and (& $has 'username')) { return 'AdminRoles' }
     if ((& $has 'lastpasswordchangedatetime') -and (& $has 'userprincipalname')) { return 'Users' }
     if ((& $has 'affecteduser') -and (& $has 'severity') -and (& $has 'title')) { return 'SecurityAlerts' }
+    if ((& $has 'isverified') -and (& $has 'authenticationtype')) { return 'Domains' }
     return $null
 }
 
@@ -95,6 +92,7 @@ $script:KindLabels = @{
     MailboxPermissions = 'Mailbox permissions (snapshot)'; AuditStatus = 'Mailbox audit status (snapshot)'
     Devices = 'Devices (snapshot)'; RoleAssignments = 'Role assignments (snapshot)'; AdminRoles = 'Admin role members (snapshot)'
     Users = 'Users (snapshot)'; SecurityAlerts = 'Security alerts'; MailboxForwarding = 'Mailbox forwarding (snapshot)'
+    Domains = 'Tenant domains (snapshot)'
 }
 
 # ---------------------------------------------------------------- normalisers
@@ -295,6 +293,24 @@ function Get-BtInteractiveHint {
 
 # ---------------------------------------------------------------- loader
 
+function Add-BtRows {
+    # File rows of a recognised tabular kind (CSV, or flat JSON records with the same fields) into the evidence set
+    param($Ev, [string]$Kind, $Rows, $Info, [string]$FileName, $Hint, $Ref, [scriptblock]$Warn)
+    switch ($Kind) {
+        'UALFlattened' {
+            $Ev.Lossy = $true
+            foreach ($row in $Rows) { $Ev.Ual.Add((ConvertTo-BtUalEvent ([pscustomobject]$row) $row)); $Info.records++ }
+            & $Warn "$($FileName): AuditData-only CSV; nested fields (rule parameters, consent scopes, MFA detail) were flattened to 'System.Object[]' by Export-Csv. Re-collect as CSV without -AuditDataOnly, or as JSON."
+        }
+        'SignIn' { foreach ($row in $Rows) { $Ev.SignIns.Add((ConvertTo-BtSignInFromCsv $row $Hint $Ref)); $Info.records++ } }
+        'MessageTrace' { foreach ($row in $Rows) { $Ev.Mail.Add((ConvertTo-BtMessage $row)); $Info.records++ } }
+        default {
+            if (-not $Ev.Snap.ContainsKey($Kind)) { $Ev.Snap[$Kind] = New-BtList }
+            foreach ($row in $Rows) { $row['__file'] = $FileName; $Ev.Snap[$Kind].Add($row); $Info.records++ }
+        }
+    }
+}
+
 function Import-BtEvidence {
     param([string[]]$Path, $Ref, [scriptblock]$Warn)
     $ev = [ordered]@{
@@ -315,18 +331,41 @@ function Import-BtEvidence {
         $log = Join-Path $mf.DirectoryName 'collection.log'; [void]$skip.Add($log)
         try { $m = Get-Content -LiteralPath $mf.FullName -Raw | ConvertFrom-Json } catch { & $Warn "$($mf.FullName): manifest could not be read"; continue }
         if ($m.tool -ne 'BecCollect') { continue }
-        $bad = New-BtList; $missing = New-BtList
+        $bad = New-BtList; $missing = New-BtList; $unlisted = New-BtList
+        $listed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in @($m.files)) {
             $fp = Join-Path $mf.DirectoryName $entry.path
+            [void]$listed.Add([IO.Path]::GetFullPath($fp))
             if (-not (Test-Path -LiteralPath $fp)) { $missing.Add($entry.path); continue }
             if ((Get-FileHash -LiteralPath $fp -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$($entry.sha256)".ToLowerInvariant()) { $bad.Add($entry.path) }
         }
-        $ev.Collections.Add([ordered]@{ folder = $mf.DirectoryName; case = "$($m.case)"; started = "$($m.started)"; finished = "$($m.finished)"
-            window = "$($m.window.start) to $($m.window.end)"; accounts = @($m.accounts); operator = $m.operator
-            tenant = "$($m.operator.tenant_id)"; verified = (-not $bad.Count -and -not $missing.Count); changed = @($bad); missing = @($missing)
+        # evidence files that sit in the collection folder but were never in the manifest
+        $prefix = $mf.DirectoryName.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        foreach ($f in $files) {
+            if ($f.FullName.StartsWith($prefix) -and $f.Name -ne 'collection.json' -and -not $listed.Contains($f.FullName)) {
+                $unlisted.Add([IO.Path]::GetRelativePath($mf.DirectoryName, $f.FullName).Replace('\', '/'))
+            }
+        }
+        # the manifest's own hash, and the copy BecCollect wrote beside it
+        $mHash = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $side = "$($mf.FullName).sha256"; $sealed = $null
+        if (Test-Path -LiteralPath $side -PathType Leaf) {
+            $recorded = "$((Get-Content -LiteralPath $side -TotalCount 1) -split '\s+' | Select-Object -First 1)".ToLowerInvariant()
+            $sealed = ($recorded -eq $mHash)
+        }
+        # ConvertFrom-Json turns ISO times into DateTime values; write them back as ISO, not in a culture's date order
+        $iso = { param($v) $t = ConvertTo-BtUtc $v; if ($t) { Format-BtIso $t } else { "$v" } }
+        $ev.Collections.Add([ordered]@{ folder = $mf.DirectoryName; case = "$($m.case)"; started = (& $iso $m.started); finished = (& $iso $m.finished)
+            window = "$(& $iso $m.window.start) to $(& $iso $m.window.end)"; accounts = @($m.accounts); operator = $m.operator
+            tenant = "$($m.operator.tenant_id)"; tenant_domains = @($m.tenant_domains | Where-Object { $_ })
+            verified = (-not $bad.Count -and -not $missing.Count -and -not $unlisted.Count -and $sealed -ne $false)
+            changed = @($bad); missing = @($missing); unlisted = @($unlisted)
+            manifest_sha256 = $mHash; manifest_matches_record = $sealed
             sources = $m.sources; notes = @($m.notes) })
         if ($bad.Count) { & $Warn "Evidence changed after collection (hash mismatch): $($bad -join ', ')" }
         if ($missing.Count) { & $Warn "Files listed in the collection manifest are missing: $($missing -join ', ')" }
+        if ($unlisted.Count) { & $Warn "Files in the collection folder are not in the manifest (added after collection): $($unlisted -join ', ')" }
+        if ($sealed -eq $false) { & $Warn "collection.json does not match the hash recorded in collection.json.sha256: the manifest was changed after collection" }
     }
     foreach ($f in $files) {
         if ($skip.Contains($f.FullName)) { continue }
@@ -352,30 +391,30 @@ function Import-BtEvidence {
                     $info.errors += $errs; $info.records = $raw.Count - $errs
                     continue
                 }
-                $rows = New-BtList
-                foreach ($r in $raw) { $h = @{}; foreach ($p in $r.PSObject.Properties) { $h[(ConvertTo-BtKey $p.Name)] = $p.Value }; $rows.Add($h) }
                 if (-not $kind) { & $Warn "$($f.Name): CSV columns not recognised; skipped"; continue }
                 $info.kind = $script:KindLabels[$kind]
-                switch ($kind) {
-                    'UALFlattened' {
-                        $ev.Lossy = $true
-                        foreach ($row in $rows) { $ev.Ual.Add((ConvertTo-BtUalEvent ([pscustomobject]$row) $row)); $info.records++ }
-                        & $Warn "$($f.Name): AuditData-only CSV; nested fields (rule parameters, consent scopes, MFA detail) were flattened to 'System.Object[]' by Export-Csv. Re-collect as CSV without -AuditDataOnly, or as JSON."
-                    }
-                    'SignIn' { foreach ($row in $rows) { $ev.SignIns.Add((ConvertTo-BtSignInFromCsv $row $hint $Ref)); $info.records++ } }
-                    'MessageTrace' { foreach ($row in $rows) { $ev.Mail.Add((ConvertTo-BtMessage $row)); $info.records++ } }
-                    default {
-                        if (-not $ev.Snap.ContainsKey($kind)) { $ev.Snap[$kind] = New-BtList }
-                        foreach ($row in $rows) { $row['__file'] = $f.Name; $ev.Snap[$kind].Add($row); $info.records++ }
-                    }
-                }
+                $rows = New-BtList
+                foreach ($r in $raw) { $rows.Add((ConvertTo-BtRow $r)) }
+                Add-BtRows $ev $kind $rows $info $f.Name $hint $Ref $Warn
             }
             else {
                 $errs = 0
                 $recs = Read-BtJsonDocuments $f.FullName ([ref]$errs)
                 $info.errors += $errs
+                if (-not $recs.Count -and -not $errs) { continue }
                 $kinds = @($recs | Select-Object -First 50 | ForEach-Object { Get-BtJsonKind $_ } | Where-Object { $_ }) | Group-Object | Sort-Object Count -Descending
                 $kind = if ($kinds) { $kinds[0].Name } else { $null }
+                if (-not $kind -and $recs.Count -and $recs[0] -is [psobject]) {
+                    # flat JSON records with the fields of a tabular export (message trace, inbox rules, snapshots)
+                    $tab = Get-BtCsvKind ([string[]]@($recs[0].PSObject.Properties.Name | ForEach-Object { ConvertTo-BtKey $_ }))
+                    if ($tab -and $tab -ne 'UAL') {
+                        $info.kind = $script:KindLabels[$tab] + ' (JSON)'
+                        $rows = New-BtList
+                        foreach ($r in $recs) { if ($r -is [psobject]) { $rows.Add((ConvertTo-BtRow $r)) } }
+                        Add-BtRows $ev $tab $rows $info $f.Name $hint $Ref $Warn
+                        continue
+                    }
+                }
                 if (-not $kind) { & $Warn "$($f.Name): JSON content not recognised; skipped"; continue }
                 $info.kind = $script:KindLabels[$kind] + ' (JSON)'
                 foreach ($r in $recs) {

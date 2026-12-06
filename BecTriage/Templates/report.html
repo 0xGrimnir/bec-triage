@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
 <title>__TITLE__</title>
 <style>
 :root{
@@ -369,7 +370,10 @@ let syncTimeline = ()=>{};
     const op = c.operator||{};
     [['Case',c.case],['Collected',fmt(c.started)+' → '+fmt(c.finished)+' UTC'],['Window',c.window],['Accounts',(c.accounts||[]).join(', ')||'(tenant-wide)'],
      ['Tenant',c.tenant],['Operator',[op.graph_account||op.graph_app, op.exchange_account].filter(Boolean).join(' / ')],['Host',(op.os_user||'')+'@'+(op.host||'')],
-     ['Integrity', c.verified? 'All file hashes match collection.json' : 'MISMATCH: changed '+(c.changed||[]).join(', ')+' missing '+(c.missing||[]).join(', ')]]
+     ['Integrity', c.verified? 'Every file in the folder matches its hash in collection.json'
+        : 'FAILED: '+[['changed',c.changed],['missing',c.missing],['not in the manifest',c.unlisted]].filter(x=>(x[1]||[]).length).map(x=>x[0]+' '+x[1].join(', ')).join('; ')
+          +(c.manifest_matches_record===false?'; collection.json does not match collection.json.sha256':'')],
+     ['Manifest SHA-256', (c.manifest_sha256||'')+(c.manifest_matches_record===true?' (matches collection.json.sha256)':'')]]
       .forEach(([k,v])=>{ if(v) kv.append(el('dt',null,k), el('dd',{class:k==='Integrity'&&!c.verified?'skip':''},v)); });
     s.append(kv);
   }

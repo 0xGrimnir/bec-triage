@@ -15,6 +15,7 @@ function New-BtAnalyzer {
         Snap = $Evidence.Snap
         Findings = New-BtList
         Flagged = @{}          # ip -> HashSet of reasons
+        Strong = [System.Collections.Generic.HashSet[string]]::new()   # IPs with at least one strong reason
         Windows = @{}          # user -> list of @{a; b; label}
         RuleStatus = @{}
         Notes = New-BtList
@@ -33,6 +34,7 @@ function New-BtAnalyzer {
     $script:KeywordRegex = [regex]::new("(?<![a-z0-9])($kw)(?![a-z0-9])", 'IgnoreCase')
     foreach ($ip in @($IocIps)) { if ($ip) { [void]$A.Ioc.Add((ConvertTo-BtIp $ip)) } }
     foreach ($d in @($TenantDomains)) { if ($d) { [void]$A.TenantDomains.Add($d) } }
+    $A.CollectedDomains = @($Evidence.Collections | ForEach-Object { $_.tenant_domains } | Where-Object { $_ })
     return $A
 }
 
@@ -69,10 +71,18 @@ function Add-BtWindow {
 }
 
 function Set-BtFlag {
-    param($A, [string]$Ip, [string]$Reason)
+    # -Weak: a reason that fits plenty of legitimate use on its own (a hosting network, an odd user agent).
+    param($A, [string]$Ip, [string]$Reason, [switch]$Weak)
     if (-not $Ip) { return }
     if (-not $A.Flagged.ContainsKey($Ip)) { $A.Flagged[$Ip] = [System.Collections.Generic.HashSet[string]]::new() }
     [void]$A.Flagged[$Ip].Add($Reason)
+    if (-not $Weak) { [void]$A.Strong.Add($Ip) }
+}
+
+function Test-BtCorroborated {
+    # An address counts against an account once it has a strong reason, or two different weak ones.
+    param($A, [string]$Ip)
+    return [bool]($Ip -and $A.Flagged.ContainsKey($Ip) -and ($A.Strong.Contains($Ip) -or $A.Flagged[$Ip].Count -ge 2))
 }
 
 function Set-BtRuleStatus { param($A, [string]$Rule, [string]$Status, [string]$Note = '') $A.RuleStatus[$Rule] = @($Status, $Note) }
@@ -80,9 +90,11 @@ function Set-BtRuleStatus { param($A, [string]$Rule, [string]$Status, [string]$N
 function Get-BtCorrelation {
     # Is this event tied to a suspicious sign-in by IP or by time? Returns @(hit, notes).
     param($A, [string]$User, $Ts, [string]$Ip)
-    $notes = New-BtList
+    $notes = New-BtList; $hit = $false
     if ($Ip -and $A.Flagged.ContainsKey($Ip)) {
-        $notes.Add("client IP $Ip is flagged ($((@($A.Flagged[$Ip]) | Sort-Object) -join ', '))")
+        $why = (@($A.Flagged[$Ip]) | Sort-Object) -join ', '
+        if (Test-BtCorroborated $A $Ip) { $hit = $true; $notes.Add("client IP $Ip is flagged ($why)") }
+        else { $notes.Add("client IP $Ip has one weak indicator ($why); not enough on its own to raise severity") }
     }
     if ($Ts -and $User -and $A.Windows.ContainsKey($User)) {
         $cover = @($A.Windows[$User] | Where-Object { $_.a -le $Ts -and $Ts -le $_.b })
@@ -91,9 +103,10 @@ function Get-BtCorrelation {
             $latest = $cover[0].a; foreach ($w in $cover) { if ($w.a -gt $latest) { $latest = $w.a } }
             $best = $cover | Where-Object { $_.a -ge $latest.AddHours(-2) } | Sort-Object { $_.a } | Select-Object -First 1
             $notes.Add(('{0:N1} h after {1}' -f ($Ts - $best.a).TotalHours, $best.label))
+            $hit = $true
         }
     }
-    return @(($notes.Count -gt 0), [string[]]$notes)
+    return @($hit, [string[]]$notes)
 }
 
 function Get-BtCorrelatedSeverity {
@@ -132,18 +145,60 @@ function Get-BtWhere {
 
 function Initialize-BtContext {
     param($A)
+    # accounts per domain. Accounts that authenticate to the tenant (sign-ins, the user list) are the evidence;
+    # audit-log user IDs are only a fallback because outside collaborators appear there under their own domains.
     $domains = @{}
+    $count = { param($upn) if ("$upn" -match '@' -and "$upn" -notmatch '#ext#') { $d = "$upn".Split('@')[1].ToLowerInvariant()
+        if (-not $domains.ContainsKey($d)) { $domains[$d] = [System.Collections.Generic.HashSet[string]]::new() }; [void]$domains[$d].Add("$upn".ToLowerInvariant()) } }
     foreach ($s in $A.Si) {
         if ($s.display -and $s.user -and -not $A.NameToUpn.ContainsKey($s.display)) { $A.NameToUpn[$s.display] = $s.user }
-        if ($s.status -eq 'success' -and $s.user -match '@') { $d = $s.user.Split('@')[1]; $domains[$d] = 1 + $domains[$d] }
+        if ($s.status -eq 'success') { & $count $s.user }
     }
-    foreach ($e in $A.Ual) { if ($e.user -match '@') { $d = $e.user.Split('@')[1]; $domains[$d] = 1 + $domains[$d] } }
+    $usage = @{}
     foreach ($row in @(Get-BtSnap $A 'Users')) {
         if ($row['displayname'] -and $row['userprincipalname']) { $A.NameToUpn[$row['displayname']] = "$($row['userprincipalname'])".ToLowerInvariant() }
+        if ("$($row['usertype'])" -ne 'Guest') { & $count $row['userprincipalname'] }
+        $ul = "$($row['usagelocation'])".Trim().ToUpperInvariant(); if ($ul -match '^[A-Z]{2}$') { $usage[$ul] = 1 + $usage[$ul] }
+    }
+    if ($domains.Count -eq 0) { foreach ($e in $A.Ual) { & $count $e.user } }
+    if ($A.TenantDomains.Count -eq 0) {
+        # the tenant's verified domains, when the collection recorded them
+        foreach ($d in @($A.CollectedDomains)) { if ($d) { [void]$A.TenantDomains.Add("$d".ToLowerInvariant()) } }
+        foreach ($row in @(Get-BtSnap $A 'Domains')) {
+            if ($row['id'] -and (Test-BtTrue $row['isverified'])) { [void]$A.TenantDomains.Add("$($row['id'])".ToLowerInvariant()) }
+        }
+        if ($A.TenantDomains.Count) { $A.Notes.Add("Tenant domains taken from the collected directory data: $((@($A.TenantDomains) | Sort-Object) -join ', ').") }
     }
     if ($A.TenantDomains.Count -eq 0 -and $domains.Count) {
-        foreach ($d in ($domains.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 10)) { [void]$A.TenantDomains.Add($d.Key) }
-        $A.Notes.Add("Tenant domains inferred from the data: $((@($A.TenantDomains) | Sort-Object) -join ', '). Pass -TenantDomain to set them explicitly.")
+        $all = [System.Collections.Generic.HashSet[string]]::new(); foreach ($set in $domains.Values) { $all.UnionWith($set) }
+        $need = [math]::Max(1, [math]::Ceiling($A.Cfg.TenantDomainShare * $all.Count))
+        $ranked = @($domains.GetEnumerator() | Sort-Object { $_.Value.Count } -Descending)
+        $left = New-BtList
+        foreach ($d in $ranked) {
+            if ($d.Key -eq $ranked[0].Key -or ($d.Value.Count -ge $need -and $A.TenantDomains.Count -lt 10)) { [void]$A.TenantDomains.Add($d.Key) } else { $left.Add($d.Key) }
+        }
+        $A.Notes.Add("Tenant domains inferred from the accounts in the data: $((@($A.TenantDomains) | Sort-Object) -join ', '). " +
+            $(if ($left.Count) { "Treated as external because few accounts use them: $((@($left | Select-Object -First 5)) -join ', ')$(if ($left.Count -gt 5) { ' and others' }). " } else { '' }) +
+            'Addresses on any other domain count as external, so pass -TenantDomain if this list is wrong.')
+    }
+    # home country: the users' usage location is a directory fact an intruder's sign-ins cannot shift
+    if (-not $A.Cfg.HomeExplicit) {
+        $totalUsage = ($usage.Values | Measure-Object -Sum).Sum
+        $topUsage = $usage.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
+        if ($topUsage -and ($topUsage.Value / $totalUsage) -ge 0.5) {
+            if (-not $A.Home.Contains($topUsage.Key) -or $A.Home.Count -ne 1) {
+                $A.Home.Clear(); [void]$A.Home.Add($topUsage.Key)
+                $A.Notes.Add("Home country set to $($topUsage.Key) from the users' usage location. Pass -HomeCountry to change it.")
+            }
+        }
+        else {
+            $seen = @{}; $n = 0
+            foreach ($s in $A.Si) { if ($s.status -eq 'success' -and $s.country -and $s.user) { $k = "$($s.user)|$($s.country)"; if (-not $seen.ContainsKey($k)) { $seen[$k] = $s.country } } }
+            $byCc = @($seen.Values | Group-Object | Sort-Object Count -Descending)
+            if ($byCc.Count -and -not $A.Home.Contains($byCc[0].Name) -and ($byCc[0].Count / $seen.Count) -ge 0.6) {
+                $A.Notes.Add("Most accounts sign in from $($byCc[0].Name), but the home country is $((@($A.Home) | Sort-Object) -join ', ') (the default). If users are based in $($byCc[0].Name), run again with -HomeCountry $($byCc[0].Name).")
+            }
+        }
     }
     foreach ($row in @(Get-BtSnap $A 'AdminRoles')) {
         $u = "$($row['username'] ?? $row['userprincipalname'])".ToLowerInvariant()
@@ -156,13 +211,13 @@ function Initialize-BtContext {
     # per-account sign-in baseline
     foreach ($s in $A.Si) {
         if (-not $A.Profile.ContainsKey($s.user)) {
-            $A.Profile[$s.user] = @{ days = [System.Collections.Generic.HashSet[datetime]]::new(); countryDays = @{}; ipDays = @{}; devDays = @{}; ok = 0; fail = 0 }
+            $A.Profile[$s.user] = @{ days = [System.Collections.Generic.HashSet[datetime]]::new(); countryDays = @{}; ipDays = @{}; asnDays = @{}; devDays = @{}; ok = 0; fail = 0 }
         }
         $p = $A.Profile[$s.user]
         if ($s.status -eq 'success' -and $s.ts) {
             $d = $s.ts.Date
             $p.ok++; [void]$p.days.Add($d)
-            foreach ($pair in @(@('countryDays', $s.country), @('ipDays', $s.ip))) {
+            foreach ($pair in @(@('countryDays', $s.country), @('ipDays', $s.ip), @('asnDays', "$($s.asn)"))) {
                 if ($pair[1]) {
                     if (-not $p[$pair[0]].ContainsKey($pair[1])) { $p[$pair[0]][$pair[1]] = [System.Collections.Generic.HashSet[datetime]]::new() }
                     [void]$p[$pair[0]][$pair[1]].Add($d)
@@ -196,6 +251,24 @@ function Test-BtKnownIp {
     param($A, [string]$User, [string]$Ip, [string]$Country)
     $p = $A.Profile[$User]
     return [bool]($p -and $p.ipDays.ContainsKey($Ip) -and $p.ipDays[$Ip].Count -ge $A.Cfg.KnownIpDays -and (Test-BtCommonCountry $A $User $Country))
+}
+
+function Test-BtUsualIp {
+    # Is this the address the account works from on most of its active days (an office, home or fixed VPN exit)?
+    param($A, [string]$User, [string]$Ip)
+    $p = $A.Profile[$User]
+    if (-not $p -or -not $Ip -or -not $p.ipDays.ContainsKey($Ip) -or $p.days.Count -eq 0) { return $false }
+    $n = $p.ipDays[$Ip].Count
+    return ($n -ge $A.Cfg.KnownIpDays -and ($n / $p.days.Count) -ge $A.Cfg.UsualShare)
+}
+
+function Test-BtUsualAsn {
+    # Same test for the network, for accounts whose VPN hands out a different address each day.
+    param($A, [string]$User, $Asn)
+    $p = $A.Profile[$User]
+    if (-not $p -or -not $Asn -or -not $p.asnDays.ContainsKey("$Asn") -or $p.days.Count -eq 0) { return $false }
+    $n = $p.asnDays["$Asn"].Count
+    return ($n -ge $A.Cfg.KnownIpDays -and ($n / $p.days.Count) -ge $A.Cfg.UsualShare)
 }
 
 function Add-BtContextNote {

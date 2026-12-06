@@ -17,12 +17,21 @@
         TravelMinKm          = 500
         CountryHopHours      = 2       # used when no coordinates are available
         KnownIpDays          = 3
+        UsualShare           = 0.5     # an address or network is "usual" for an account when it appears on this share of its active days (and at least KnownIpDays)
+        TenantDomainShare    = 0.1     # when domains are inferred, a domain needs this share of accounts to count as the tenant's own
         MailBurstRecipients  = 30      # distinct recipients from one sender within MailBurstWindowMin
         MailBurstWindowMin   = 60
     }
 
-    # Points per severity and verdict thresholds
+    # Points per severity
     SeverityPoints = @{ info = 0; low = 5; medium = 12; high = 25; critical = 40 }
+
+    # How points become a score and a verdict.
+    #   LowCap            all low findings together add at most this much
+    #   SameAddressExtra  sign-in findings about one address count once at the strongest severity, plus this for each further one
+    #   Likely / Suspicious  score needed; Likely also needs a critical finding or high findings from two rules,
+    #                        Suspicious needs at least one high or critical finding
+    Scoring = @{ LowCap = 15; SameAddressExtra = 5; Likely = 60; Suspicious = 25 }
 
     # Rule catalogue: Id, Name, Source, ATT&CK, Kind (indicator = scored per account, posture = tenant configuration)
     Rules = @(

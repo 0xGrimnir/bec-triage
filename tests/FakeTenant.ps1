@@ -10,6 +10,9 @@ $global:FakeTracePage = 5000        # Get-MessageTraceV2 page size
 $global:FakeFail = @()              # Graph paths that should fail with 403
 $global:FakeSessions = @{}
 $global:FakeCursor = @{}
+$global:FakeUalShort = 0            # how many audit-search sessions come back short (the service reports more than it returns)
+$global:FakeUalDrop = 3             # records withheld from a short session
+$global:FakeShortSessions = @{}
 
 function global:Read-FakeConcat { param($Path) (Get-Content $Path -Raw) -replace '\]\s*\[', ',' | ConvertFrom-Json }
 function global:Split-FakeList { param($s) @("$s" -split '[;,]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
@@ -49,6 +52,11 @@ $global:FakeGraph = @{
             serviceSource = $_.Provider; classification = $null; assignedTo = $null
             evidence = @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.security.userEvidence'; userAccount = [pscustomobject]@{ userPrincipalName = $_.AffectedUser } }) } })
 }
+$global:FakeGraph['domains'] = @(
+    [pscustomobject]@{ id = 'harborline.example'; isVerified = $true; isDefault = $true; isInitial = $false; authenticationType = 'Managed'; supportedServices = @('Email') }
+    [pscustomobject]@{ id = 'harborline.onmicrosoft.example'; isVerified = $true; isDefault = $false; isInitial = $true; authenticationType = 'Managed'; supportedServices = @('Email') }
+    [pscustomobject]@{ id = 'pending.example'; isVerified = $false; isDefault = $false; isInitial = $false; authenticationType = 'Managed'; supportedServices = @() }
+)
 # roles
 $roles = @{}
 foreach ($r in (Import-Csv "$S/EntraID/Roles/AdminUsers.csv")) {
@@ -134,7 +142,7 @@ function global:Invoke-MgGraphRequest {
 # ---------------------------------------------------------------- Exchange Online
 $global:FakeUal = @(Import-Csv "$S/UnifiedAuditLog/UAL-Combined.csv" | ForEach-Object {
     $ad = $_.AuditData | ConvertFrom-Json
-    [pscustomobject]@{ RecordType = $_.RecordType; CreationDate = ([datetime]$ad.CreationTime); UserIds = $_.UserIds; Operations = $_.Operations; AuditData = $_.AuditData }
+    [pscustomobject]@{ RecordType = $_.RecordType; CreationDate = ([datetime]$ad.CreationTime); UserIds = $_.UserIds; Operations = $_.Operations; AuditData = $_.AuditData; Identity = $ad.Id }
 })
 $names = @{}; foreach ($u in $users) { $names[$u.UserPrincipalName] = $u.DisplayName }
 $global:FakeMailboxes = @(foreach ($u in $users) {
@@ -158,10 +166,20 @@ function global:Search-UnifiedAuditLog {
     $rows = @($global:FakeUal | Where-Object { $_.CreationDate -ge $s -and $_.CreationDate -lt $e -and (-not $UserIds -or $_.UserIds -in $UserIds) -and (-not $RecordType -or $_.RecordType -eq $RecordType) })
     $off = if ($SessionId) { [int]$global:FakeSessions[$SessionId] } else { 0 }
     $size = [math]::Min($ResultSize, $global:FakeUalPage)
-    $page = @($rows | Select-Object -Skip $off -First $size)
+    # a short session reports the full count but stops early, as the real search sometimes does
+    $serve = $rows
+    if ($SessionId -and $rows.Count -gt $global:FakeUalDrop) {
+        if (-not $global:FakeShortSessions.ContainsKey($SessionId)) {
+            $global:FakeShortSessions[$SessionId] = ($global:FakeUalShort -gt 0)
+            if ($global:FakeUalShort -gt 0) { $global:FakeUalShort-- }
+        }
+        if ($global:FakeShortSessions[$SessionId]) { $serve = @($rows | Select-Object -First ($rows.Count - $global:FakeUalDrop)) }
+    }
+    $page = @($serve | Select-Object -Skip $off -First $size)
     if ($SessionId) { $global:FakeSessions[$SessionId] = $off + $page.Count }
     $i = $off
-    foreach ($p in $page) { $i++; [pscustomobject]@{ RecordType = $p.RecordType; CreationDate = $p.CreationDate; UserIds = $p.UserIds; Operations = $p.Operations; AuditData = $p.AuditData; ResultIndex = $i; ResultCount = $rows.Count } }
+    foreach ($p in $page) { $i++; [pscustomobject]@{ RecordType = $p.RecordType; CreationDate = $p.CreationDate; UserIds = $p.UserIds; Operations = $p.Operations; AuditData = $p.AuditData
+        Identity = $p.Identity; ResultIndex = $i; ResultCount = $rows.Count } }
 }
 
 function global:Get-EXOMailbox { [CmdletBinding()] param($ResultSize, [string[]]$RecipientTypeDetails, [string[]]$Properties, $Identity)

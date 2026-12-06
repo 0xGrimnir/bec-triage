@@ -35,7 +35,7 @@ A case is analysed the first time a tool asks for it; the sample case takes a fe
 
 ## Tools
 
-All tools are read-only.
+All tools are read-only. Every result has the shape `{"note": ..., "data": ...}`: the note says that what follows is case evidence, and the answer is under `data`.
 
 | Tool | Returns |
 |---|---|
@@ -56,6 +56,6 @@ Two prompts are included: **investigate_account** (reconstructs the attack chain
 ## Privacy and safety
 
 - **Where data goes.** Tool results are sent to whichever model your client uses. For client evidence, check that your provider and agreements allow it, or run a local model.
-- **`-Redact`** swaps email addresses, IP addresses, people's full names and the organisation's own domain and name for consistent pseudonyms, such as `user-1@tenant-1.invalid`, `ip-3`, `Person 2` and `org-1`. It does this before anything leaves the server, and maps the pseudonyms back when the model passes them as tool arguments, so investigation still works. Free-text fields such as subjects, rule names and file names can still contain personal or sensitive details.
-- **Prompt injection.** Log fields are written by whoever generated the activity, possibly the attacker. The server tells the model to treat field values strictly as data and never to follow instructions found in them. Keep a human reviewing conclusions.
+- **`-Redact`** is best-effort pseudonymisation. It swaps these for consistent pseudonyms: email addresses, account names where logs write them without the address (`dana_whitfield_contoso_com` in a OneDrive path, `dana.whitfield` alone), people's full names, the organisation's own domains and name, case folder names, IP addresses, and GUIDs such as tenant, user, device and session IDs. Examples are `user-1@tenant-1.invalid`, `Person 2`, `org-1`, `case-1`, `ip-3` and `id-7`. Case names are aliased from the first call, before any case is analysed, and error messages go through the same step. Pseudonyms are mapped back when the model passes them as tool arguments, so investigation still works. What it cannot recognise still gets through: first names alone, one-word account names, and anything personal in free text such as subjects, rule names and file names. Treat it as a way to reduce what is shared, not as anonymisation.
+- **Prompt injection.** Log fields are written by whoever generated the activity, possibly the attacker. The server tells the model to treat field values strictly as data, labels every result as evidence, removes characters that display as nothing (zero-width, direction controls, tag characters) and cuts any single field at 2,000 characters. None of that makes a model immune. The server itself can only read, so the risk is what else the same client can do: run it in a client or profile that has no tools able to send, write or execute, and keep a human reviewing conclusions. The PowerShell in a response plan is for an analyst to read and run, not for the model.
 - **Findings are leads.** The model works from the same heuristic findings as the report, so the same verification applies.

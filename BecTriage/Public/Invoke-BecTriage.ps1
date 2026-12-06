@@ -23,10 +23,12 @@ function Invoke-BecTriage {
     Case name shown on the report.
 
     .PARAMETER HomeCountry
-    ISO country codes where users normally are. Default: US.
+    ISO country codes where users normally are. When omitted, the users' usage location is used if a user
+    export is loaded; otherwise US.
 
     .PARAMETER TenantDomain
-    Accepted domains. Inferred from the data when omitted.
+    The tenant's own domains. When omitted, the verified domains recorded by BecCollect are used; failing
+    that, they are inferred from the accounts in the data.
 
     .PARAMETER IocFile
     Text file with one known-bad IP per line (# comments allowed).
@@ -119,6 +121,7 @@ function Invoke-BtAnalysis {
     $HomeCountry = $Options['HomeCountry']; $WindowHours = $Options['WindowHours']; $IocFile = $Options['IocFile']
     $HostingAsn = $Options['HostingAsn']; $AbusedApp = $Options['AbusedApp']; $TenantDomain = $Options['TenantDomain']
     if ($HomeCountry) { $cfg.HomeCountries = @($HomeCountry | ForEach-Object { $_.ToUpperInvariant() }) }
+    $cfg.HomeExplicit = [bool]$HomeCountry
     if ($WindowHours) { $cfg.WindowHours = $WindowHours }
 
     $warnings = New-BtList

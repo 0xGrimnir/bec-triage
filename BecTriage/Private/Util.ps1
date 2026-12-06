@@ -135,7 +135,21 @@ function Get-BtShort {
     return $s.Substring(0, $Max - 1) + '…'
 }
 
-function ConvertTo-BtPsLiteral { param($Value) "'" + ("$Value" -replace "'", "''") + "'" }
+function ConvertTo-BtPsLiteral {
+    # Single-quoted PowerShell literal. PowerShell accepts typographic quotes as string delimiters too,
+    # so every quote form is doubled, not just the straight one.
+    param($Value)
+    "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent("$Value") + "'"
+}
+
+function ConvertTo-BtCsvCell {
+    # Text for a CSV cell that a spreadsheet will open: a leading apostrophe keeps values that start
+    # with = + - @ (or a tab / carriage return) as text.
+    param($Value)
+    $s = "$Value"
+    if ($s.Length -and '=+-@'.Contains($s[0]) -or $s.StartsWith("`t") -or $s.StartsWith("`r")) { return "'" + $s }
+    return $s
+}
 
 function Get-BtSeverityRank { param([string]$Severity) [array]::IndexOf(@('info', 'low', 'medium', 'high', 'critical'), $Severity) }
 

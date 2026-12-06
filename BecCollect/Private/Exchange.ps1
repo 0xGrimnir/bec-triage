@@ -20,33 +20,54 @@ function Get-BcTargetMailboxes {
 
 function Get-BcAuditLog {
     # Search-UnifiedAuditLog with ReturnLargeSet. Slices that hit the 50,000-record session cap are split and retried.
+    # Each slice is checked against the count the search reported; a short slice is searched again in a new
+    # session, and anything still missing is reported instead of passing silently.
     param($Ctx, [switch]$TenantWide)
     $file = Get-BcPath $Ctx 'UnifiedAuditLog/UAL.jsonl'
-    $state = @{ n = 0; slices = 0; split = 0 }
+    $state = @{ n = 0; slices = 0; split = 0; short = 0; shortSlices = 0; capped = 0 }
     $base = @{}
     if ($Ctx.Users.Count -and -not $TenantWide) { $base.UserIds = $Ctx.Users }
     $slice = $null
     $slice = {
         param([datetime]$From, [datetime]$To, [hashtable]$Extra)
-        $sid = [guid]::NewGuid().ToString()
-        $p = @{ StartDate = $From; EndDate = $To; SessionId = $sid; SessionCommand = 'ReturnLargeSet'; ResultSize = 5000 } + $base + $Extra
-        $page = @(Invoke-BcExo 'Search-UnifiedAuditLog' $p)
-        if (-not $page.Count) { return }
-        $total = [int]$page[0].ResultCount
-        if ($total -ge 50000 -and ($To - $From).TotalMinutes -gt 10) {
-            $state.split++
-            $mid = $From.AddTicks([long](($To - $From).Ticks / 2))
-            & $slice $From $mid $Extra; & $slice $mid $To $Extra
-            return
-        }
-        $state.slices++
-        $got = 0
-        while ($page.Count) {
-            $got += Add-BcJsonLines $file @($page | ForEach-Object { $_.AuditData })
-            if ($got -ge $total) { break }
+        $best = $null; $total = 0; $when = "$(Format-BcIso $From) to $(Format-BcIso $To)"
+        for ($try = 1; $try -le 3; $try++) {
+            $p = @{ StartDate = $From; EndDate = $To; SessionId = [guid]::NewGuid().ToString(); SessionCommand = 'ReturnLargeSet'; ResultSize = 5000 } + $base + $Extra
             $page = @(Invoke-BcExo 'Search-UnifiedAuditLog' $p)
+            if (-not $page.Count) { if ($try -eq 1) { return }; continue }
+            $total = [math]::Max($total, [int]$page[0].ResultCount)
+            if ($try -eq 1 -and $total -ge 50000 -and ($To - $From).TotalMinutes -gt 10) {
+                $state.split++
+                $mid = $From.AddTicks([long](($To - $From).Ticks / 2))
+                & $slice $From $mid $Extra; & $slice $mid $To $Extra
+                return
+            }
+            # a session can repeat records across pages: count and keep each record once
+            $seen = [System.Collections.Generic.HashSet[string]]::new(); $buf = [System.Collections.Generic.List[object]]::new()
+            while ($page.Count) {
+                foreach ($r in $page) {
+                    $total = [math]::Max($total, [int]$r.ResultCount)
+                    $key = if ($r.Identity) { "$($r.Identity)" } else { "$($r.AuditData)" }
+                    if ($seen.Add($key)) { $buf.Add($r.AuditData) }
+                }
+                if ($buf.Count -ge $total) { break }
+                $page = @(Invoke-BcExo 'Search-UnifiedAuditLog' $p)
+            }
+            if ($null -eq $best -or $buf.Count -gt $best.Count) { $best = $buf }
+            if ($best.Count -ge [math]::Min($total, 50000)) { break }
+            Write-BcLog $Ctx 'WARN' "[AuditLog] $($when): the search reported $total records and returned $($buf.Count) (attempt $try of 3)"
         }
-        $state.n += $got
+        if ($null -eq $best) { return }
+        $state.slices++
+        $state.n += Add-BcJsonLines $file $best
+        if ($total -ge 50000) {
+            $state.capped++
+            Write-BcLog $Ctx 'WARN' "[AuditLog] $($when): still at the 50,000-record search cap in a 10-minute slice; records beyond the cap were not collected"
+        }
+        elseif ($best.Count -lt $total) {
+            $state.short += ($total - $best.Count); $state.shortSlices++
+            Write-BcLog $Ctx 'WARN' "[AuditLog] $($when): $($total - $best.Count) of $total records were not returned after 3 attempts"
+        }
     }
     # one-day slices keep each search well under the cap for typical BEC scopes
     $from = $Ctx.Start
@@ -70,20 +91,23 @@ function Get-BcAuditLog {
     }
     else { $note = 'tenant-wide' }
     if ($state.split) { $note += "; $($state.split) slice(s) split to stay under the 50,000-record search cap" }
+    if ($state.short) { $note += "; INCOMPLETE: the search reported $($state.short) more record(s) than it returned across $($state.shortSlices) time slice(s) after 3 attempts each (times are in collection.log; collect those again)" }
+    if ($state.capped) { $note += "; INCOMPLETE: $($state.capped) ten-minute slice(s) stayed at the 50,000-record cap (times are in collection.log)" }
     if ($Ctx.Start -lt [datetime]::UtcNow.AddDays(-180)) { $Ctx.Notes.Add('Audit log retention is 180 days by default (longer with Audit Premium); older records may not exist.') }
-    return @{ records = $state.n; note = $note }
+    return @{ records = $state.n; note = $note; status = $(if ($state.short -or $state.capped) { 'partial' } else { 'ok' }) }
 }
 
 function Get-BcInboxRules {
     param($Ctx, [switch]$All)
-    $file = Get-BcPath $Ctx 'Exchange/InboxRules.csv'
+    # JSON lines: rule names and conditions are text the account holder (or an intruder) typed
+    $file = Get-BcPath $Ctx 'Exchange/InboxRules.jsonl'
     $hidden = (Get-Command Get-InboxRule -ErrorAction SilentlyContinue).Parameters.ContainsKey('IncludeHidden')
     $n = 0; $failed = 0; $mbxs = Get-BcTargetMailboxes $Ctx -All:$All
     foreach ($m in $mbxs) {
         $id = "$($m.UserPrincipalName)"
         try { $rules = @(Invoke-BcExo 'Get-InboxRule' $(if ($hidden) { @{ Mailbox = $id; IncludeHidden = $true } } else { @{ Mailbox = $id } })) }
         catch { $failed++; Write-BcLog $Ctx 'WARN' "[InboxRules] $id`: $($_.Exception.Message)"; continue }
-        $n += Export-BcCsv $file -Append @(foreach ($r in $rules) {
+        $n += Add-BcJsonLines $file @(foreach ($r in $rules) {
             [pscustomobject][ordered]@{
                 UserName = $id; RuleName = $r.Name; Enabled = $r.Enabled; Priority = $r.Priority; RuleIdentity = $r.RuleIdentity
                 StopProcessingRules = $r.StopProcessingRules; CopyToFolder = ($r.CopyToFolder -join ', '); MoveToFolder = ($r.MoveToFolder -join ', ')
@@ -180,7 +204,7 @@ function Get-BcMessageTrace {
     $start = if ($Ctx.Start -lt $floor) { $Ctx.Notes.Add('Message trace covers the last 90 days only; earlier mail was not traced.'); $floor } else { $Ctx.Start }
     $total = 0
     foreach ($u in $Ctx.Users) {
-        $file = Get-BcPath $Ctx "MessageTrace/$(Get-BcSafeName $u)-MTL.csv"
+        $file = Get-BcPath $Ctx "MessageTrace/$(Get-BcSafeName $u)-MTL.jsonl"
         foreach ($dir in 'SenderAddress', 'RecipientAddress') {
             $from = $start
             while ($from -lt $Ctx.End) {
@@ -188,7 +212,7 @@ function Get-BcMessageTrace {
                 $cursor = $to
                 while ($true) {
                     $page = @(Invoke-BcExo 'Get-MessageTraceV2' @{ $dir = $u; StartDate = $from; EndDate = $cursor; ResultSize = 5000 })
-                    $total += Export-BcCsv $file -Append @(foreach ($m in $page) {
+                    $total += Add-BcJsonLines $file @(foreach ($m in $page) {
                         [pscustomobject][ordered]@{
                             Received = Format-BcIso $m.Received; SenderAddress = $m.SenderAddress; RecipientAddress = $m.RecipientAddress
                             Subject = $m.Subject; Status = $m.Status; ToIP = $m.ToIP; FromIP = $m.FromIP; Size = $m.Size

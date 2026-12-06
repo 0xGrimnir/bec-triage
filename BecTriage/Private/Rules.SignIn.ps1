@@ -28,6 +28,16 @@ function Invoke-BtSignInRules {
         if ($best -ge $cfg.SprayMinUsers) {
             $users = @($evs.user | Sort-Object -Unique)
             $missing = @($evs | Where-Object { $_.code -eq 50034 } | ForEach-Object user | Sort-Object -Unique)
+            # an office or VPN exit: the accounts that failed here also work from here on most days
+            $usual = @($users | Where-Object { Test-BtUsualIp $A $_ $g.Name })
+            if ($usual.Count -ge [math]::Ceiling($users.Count / 2)) {
+                [void](Add-BtFinding $A 'SI-SPRAY' 'low' '' $evs[0].ts "Password failures from a shared address $($g.Name)" `
+                    ("{0} failed sign-ins against {1} accounts from {2}, {3} to {4}. {5} of those accounts sign in from this address on most of their active days, so this reads as mistyped or expired passwords behind an office or VPN exit rather than a spray." -f `
+                        $evs.Count, $users.Count, (Get-BtWhere $A $evs[0]), (Format-BtHuman $evs[0].ts), (Format-BtHuman $evs[-1].ts), $usual.Count) `
+                    -Ip $g.Name -Reasons @("usual address for $($usual.Count) of the $($users.Count) accounts; not treated as an attack source") -Events $evs `
+                    -Evidence ([ordered]@{ 'accounts' = $users; first = Format-BtIso $evs[0].ts; last = Format-BtIso $evs[-1].ts }))
+                continue
+            }
             $reasons = @("up to $best distinct accounts failed within $($cfg.SprayWindowMin) min")
             if ($missing.Count) { $reasons += "$($missing.Count) targeted accounts do not exist (username guessing)" }
             $f = Add-BtFinding $A 'SI-SPRAY' 'high' '' $evs[0].ts "Password spray from $($g.Name)" `
@@ -49,6 +59,13 @@ function Invoke-BtSignInRules {
             while ($evs[$j].ts -lt $evs[$i].ts - $bw) { $j++ }
             if ($i - $j + 1 -ge $cfg.BruteMinFailures) {
                 $u = $evs[0].user; $ip = $evs[0].ip
+                if (Test-BtUsualIp $A $u $ip) {
+                    [void](Add-BtFinding $A 'SI-BRUTE' 'low' $u $evs[0].ts "Repeated password failures for $u from their usual address" `
+                        "$($evs.Count) failed password attempts from $ip ($(Get-BtWhere $A $evs[0])), where this account signs in on most of its active days. Usually a device or app still using an old password." -Ip $ip `
+                        -Reasons @('usual address for the account; not treated as an attack source') -Events $evs `
+                        -Evidence ([ordered]@{ first = Format-BtIso $evs[0].ts; last = Format-BtIso $evs[-1].ts; attempts = $evs.Count }))
+                    break
+                }
                 $f = Add-BtFinding $A 'SI-BRUTE' 'medium' $u $evs[0].ts "Password guessing against $u" `
                     "$($evs.Count) failed password attempts from $ip ($(Get-BtWhere $A $evs[0]))." -Ip $ip `
                     -Reasons @("at least $($cfg.BruteMinFailures) failures within $($cfg.BruteWindowMin) min") -Events $evs `
@@ -86,6 +103,14 @@ function Invoke-BtSignInRules {
         foreach ($c in $clusters) {
             if ($c.Count -lt $cfg.FatigueMinDenials) { continue }
             $ips = @($c.ip | Sort-Object -Unique)
+            if (-not @($ips | Where-Object { -not (Test-BtUsualIp $A $g.Name $_) }).Count) {
+                [void](Add-BtFinding $A 'SI-MFA-FATIGUE' 'low' $g.Name $c[0].ts "Repeated MFA failures for $($g.Name) from their usual address" `
+                    ("{0} MFA prompts failed between {1} and {2} from {3}, where this account signs in on most of its active days. More likely the user struggling with a prompt than an intruder; confirm with them." -f `
+                        $c.Count, (Format-BtHuman $c[0].ts), (Format-BtHuman $c[-1].ts), ($ips -join ', ')) `
+                    -Ip $ips[0] -Reasons @('usual address for the account; not treated as an attack source') -Events @($c) `
+                    -Evidence ([ordered]@{ denials = $c.Count; 'source IPs' = $ips; first = Format-BtIso $c[0].ts; last = Format-BtIso $c[-1].ts }))
+                continue
+            }
             $after = @($ok | Where-Object { $_.user -eq $g.Name -and $_.ip -in $ips -and $_.ts -ge $c[-1].ts -and $_.ts -le $c[-1].ts.AddHours(3) })
             foreach ($ip in $ips) { Set-BtFlag $A $ip 'MFA fatigue source' }
             $sev = if ($after.Count) { 'critical' } else { 'high' }
@@ -120,33 +145,72 @@ function Invoke-BtSignInRules {
         }
         if ($s.asn -and $A.Hosting.ContainsKey([int]$s.asn) -and -not $seen.host["$u|$ip"]) {
             $seen.host["$u|$ip"] = 1; $prov = $A.Hosting[[int]$s.asn]
-            Set-BtFlag $A $ip "hosting network ($prov)"
-            [void](Add-BtFinding $A 'SI-HOSTING' 'medium' $u $s.ts "$u signed in from a hosting network" `
-                "Successful sign-in from $ip, $(Get-BtWhere $A $s). Real users rarely sign in from datacenter address space; attacker proxies and VPS hosts do." `
-                -Ip $ip -Raw $s.raw -Events @($s) -Window -Evidence ([ordered]@{ ASN = $s.asn; provider = $prov; app = $s.app }))
+            if ((Test-BtUsualIp $A $u $ip) -or (Test-BtUsualAsn $A $u $s.asn)) {
+                # the account's everyday network (a VPN or cloud desktop): reported once, never held against the address
+                if (-not $seen.host["$u|usual|$($s.asn)"]) {
+                    $seen.host["$u|usual|$($s.asn)"] = 1
+                    [void](Add-BtFinding $A 'SI-HOSTING' 'low' $u $s.ts "$u regularly signs in from a hosting network" `
+                        "Sign-ins from $prov (AS$($s.asn)) appear on most of this account's active days, which fits a VPN or cloud desktop. Confirm that is how the user works." `
+                        -Ip $ip -Reasons @('usual network for the account; not treated as an attack source') -Events @($s) -Evidence ([ordered]@{ ASN = $s.asn; provider = $prov; app = $s.app }))
+                }
+            }
+            else {
+                Set-BtFlag $A $ip "hosting network ($prov)" -Weak
+                [void](Add-BtFinding $A 'SI-HOSTING' 'medium' $u $s.ts "$u signed in from a hosting network" `
+                    "Successful sign-in from $ip, $(Get-BtWhere $A $s). Real users rarely sign in from datacenter address space; attacker proxies and VPS hosts do. On its own this is a weak indicator: commercial VPNs use the same networks." `
+                    -Ip $ip -Raw $s.raw -Events @($s) -Evidence ([ordered]@{ ASN = $s.asn; provider = $prov; app = $s.app }))
+            }
         }
-        if ($cc -and -not (Test-BtCommonCountry $A $u $cc) -and -not $seen.cc["$u|$cc"]) {
-            $seen.cc["$u|$cc"] = 1
+        if ($cc -and -not (Test-BtCommonCountry $A $u $cc)) {
+            # the finding is raised once per country; every address used from there is flagged, so a return
+            # from a different address days later is still tied to the account
             $kd = (Test-BtKnownDevice $A $u $s.device_id) -and $s.compliant
             if (-not $kd) { Set-BtFlag $A $ip "rare country for $u" }
-            $p = $A.Profile[$u]; $days = if ($p.countryDays.ContainsKey($cc)) { $p.countryDays[$cc].Count } else { 0 }
-            [void](Add-BtFinding $A 'SI-RARE-COUNTRY' $(if ($kd) { 'low' } else { 'medium' }) $u $s.ts "$u signed in from $cc" `
-                (("First successful sign-in from {0} in this data; {1} appears on {2} of {3} active days for this account." -f (Get-BtWhere $A $s), $cc, $days, $p.days.Count) +
-                $(if ($kd) { ' The device is a known compliant device, which points to travel.' } else { '' })) `
-                -Ip $ip -Reasons @(if ($kd) { 'known compliant device — likely travel' } else { 'no known device' }) -Raw $s.raw -Events @($s) -Window:(-not $kd) `
-                -Evidence ([ordered]@{ country = $cc; city = $s.city; device = $(if ($s.device_id) { $s.device_id } else { '(none)' }); app = $s.app; 'user agent' = $s.ua }))
+            $prev = $seen.cc["$u|$cc|$kd"]
+            if ($prev) {
+                if (-not $kd -and $ip -notin $prev.evidence['addresses']) {
+                    $prev.evidence['addresses'] += $ip
+                    if ($prev.eids.Count -lt 500) { $prev.eids.Add([int]$s.eid) }
+                    if ($null -eq $s.fids) { $s.fids = [System.Collections.Generic.List[string]]::new() }; $s.fids.Add($prev.id)
+                }
+            }
+            else {
+                $p = $A.Profile[$u]; $days = if ($p.countryDays.ContainsKey($cc)) { $p.countryDays[$cc].Count } else { 0 }
+                $seen.cc["$u|$cc|$kd"] = Add-BtFinding $A 'SI-RARE-COUNTRY' $(if ($kd) { 'low' } else { 'medium' }) $u $s.ts "$u signed in from $cc" `
+                    (("First successful sign-in from {0} in this data; {1} appears on {2} of {3} active days for this account." -f (Get-BtWhere $A $s), $cc, $days, $p.days.Count) +
+                    $(if ($kd) { ' The device is a known compliant device, which points to travel.' } else { '' })) `
+                    -Ip $ip -Reasons @(if ($kd) { 'known compliant device — likely travel' } else { 'no known device' }) -Raw $s.raw -Events @($s) -Window:(-not $kd) `
+                    -Evidence ([ordered]@{ country = $cc; city = $s.city; device = $(if ($s.device_id) { $s.device_id } else { '(none)' }); app = $s.app; 'user agent' = $s.ua; addresses = @($ip) })
+            }
         }
         $ual = $s.ua.ToLowerInvariant()
         foreach ($pat in $ref.UnusualUserAgents.Keys) {
             $label = $ref.UnusualUserAgents[$pat]
-            if ($ual.Contains($pat) -and -not $seen.ua["$u|$label"]) {
-                $seen.ua["$u|$label"] = 1
-                Set-BtFlag $A $ip "unusual user agent ($label)"
-                [void](Add-BtFinding $A 'SI-UNUSUAL-UA' 'medium' $u $s.ts "$u signed in with $label user agent" `
-                    "Successful sign-in to $($s.app) from $ip ($(Get-BtWhere $A $s)) with user agent $($Q1)$(Get-BtShort $s.ua 120)$($Q2)." `
-                    -Ip $ip -Raw $s.raw -Events @($s) -Window -Evidence ([ordered]@{ 'user agent' = $s.ua; app = $s.app }))
+            if (-not $ual.Contains($pat)) { continue }
+            if (Test-BtUsualIp $A $u $ip) {
+                if (-not $seen.ua["$u|usual|$label"]) {
+                    $seen.ua["$u|usual|$label"] = 1
+                    [void](Add-BtFinding $A 'SI-UNUSUAL-UA' 'low' $u $s.ts "$u signs in with $label user agent from their usual address" `
+                        "Sign-ins to $($s.app) from $ip ($(Get-BtWhere $A $s)) use $($Q1)$(Get-BtShort $s.ua 120)$($Q2). The address is where this account works on most days, which fits a script or old device of their own." `
+                        -Ip $ip -Reasons @('usual address for the account; not treated as an attack source') -Events @($s) -Evidence ([ordered]@{ 'user agent' = $s.ua; app = $s.app }))
+                }
                 break
             }
+            Set-BtFlag $A $ip "unusual user agent ($label)" -Weak
+            $prev = $seen.ua["$u|$label"]
+            if ($prev) {
+                if ($ip -notin $prev.evidence['addresses']) {
+                    $prev.evidence['addresses'] += $ip
+                    if ($prev.eids.Count -lt 500) { $prev.eids.Add([int]$s.eid) }
+                    if ($null -eq $s.fids) { $s.fids = [System.Collections.Generic.List[string]]::new() }; $s.fids.Add($prev.id)
+                }
+            }
+            else {
+                $seen.ua["$u|$label"] = Add-BtFinding $A 'SI-UNUSUAL-UA' 'medium' $u $s.ts "$u signed in with $label user agent" `
+                    "Successful sign-in to $($s.app) from $ip ($(Get-BtWhere $A $s)) with user agent $($Q1)$(Get-BtShort $s.ua 120)$($Q2). On its own this is a weak indicator." `
+                    -Ip $ip -Raw $s.raw -Events @($s) -Evidence ([ordered]@{ 'user agent' = $s.ua; app = $s.app; addresses = @($ip) })
+            }
+            break
         }
     }
     Set-BtRuleStatus $A 'SI-IOC' 'ran'; Set-BtRuleStatus $A 'SI-UNUSUAL-UA' 'ran'
@@ -194,11 +258,11 @@ function Invoke-BtSignInRules {
             else { $hit = $s1.country -ne $s2.country -and $hrs -le $cfg.CountryHopHours }
             if (-not $hit) { continue }
             $key = "$u|" + ((@($s1.country, $s2.country, $s1.city, $s2.city) | Sort-Object) -join '|')
-            if ($travel.ContainsKey($key)) { $travel[$key].evidence.occurrences++; continue }
             $rare = @(@($s1.country, $s2.country) | Where-Object { -not (Test-BtCommonCountry $A $u $_) } | Sort-Object -Unique)
+            foreach ($e in @($s1, $s2)) { if ($e.country -in $rare) { Set-BtFlag $A $e.ip 'impossible travel' } }
+            if ($travel.ContainsKey($key)) { $travel[$key].evidence.occurrences++; continue }
             $sev = if ($rare.Count) { 'high' } else { 'medium' }
             if ($s1.device_id -and $s1.device_id -eq $s2.device_id -and (Test-BtKnownDevice $A $u $s1.device_id)) { $sev = Step-BtSeverity $sev -1 }
-            foreach ($e in @($s1, $s2)) { if ($e.country -in $rare) { Set-BtFlag $A $e.ip 'impossible travel' } }
             $desc = if ($null -ne $km) { '{0:N0} km in {1:N0} min ({2:N0} km/h)' -f $km, ($hrs * 60), ($km / $hrs) } else { "Country changed $($s1.country) → $($s2.country) in $('{0:N0}' -f ($hrs * 60)) min" }
             $travel[$key] = Add-BtFinding $A 'SI-TRAVEL' $sev $u $s2.ts "Impossible travel for ${u}: $(if ($s1.city) { $s1.city } else { $s1.country }) → $(if ($s2.city) { $s2.city } else { $s2.country })" `
                 "$desc between successful sign-ins from $($s1.ip) and $($s2.ip)." -Ip $s2.ip `
@@ -278,7 +342,7 @@ function Add-BtSignInWindows {
     # is tied to the attacker's return rather than to the first alert.
     param($A)
     foreach ($s in $A.Si) {
-        if ($s.status -eq 'success' -and $s.ts -and $A.Flagged.ContainsKey($s.ip)) {
+        if ($s.status -eq 'success' -and $s.ts -and (Test-BtCorroborated $A $s.ip)) {
             Add-BtWindow $A $s.user $s.ts "sign-in from flagged IP $($s.ip) at $(Format-BtHuman $s.ts)"
         }
     }

@@ -273,19 +273,27 @@ function Invoke-BtFlaggedActivityRules {
     $groups = $A.Ual | Where-Object { $_.ip -and $A.Flagged.ContainsKey($_.ip) } |
         Group-Object { Resolve-BtMailbox $A (Get-BtValue $_.data 'MailboxOwnerUPN') $_.user }
     foreach ($g in $groups) {
-        $evs = @($g.Group)
+      # activity from corroborated addresses is one finding; activity from addresses with a single weak
+      # indicator (a hosting network, an odd user agent) is reported separately and rated lower
+      foreach ($firm in $true, $false) {
+        $evs = @($g.Group | Where-Object { (Test-BtCorroborated $A $_.ip) -eq $firm })
+        if (-not $evs.Count) { continue }
         $opc = [ordered]@{}; foreach ($o in ($evs | Group-Object { $_.op } | Sort-Object Count -Descending)) { $opc[$o.Name] = $o.Count }
         $items = 0; foreach ($e in $evs) { if ($e.op -eq 'MailItemsAccessed') { $n = ConvertTo-BtInt (Get-BtValue $e.data 'OperationCount'); $items += $(if ($n) { $n } else { 1 }) } }
         $sent = @($evs | Where-Object { $_.op -in 'Send', 'SendAs', 'SendOnBehalf' } | ForEach-Object { "$(Get-BtValue $_.data 'Item.Subject')" })
         $files = @($evs | Where-Object { $_.op -like 'File*' } | ForEach-Object { "$(Get-BtValue $_.data 'SourceFileName')" } | Where-Object { $_ } | Sort-Object -Unique)
         $ips = @($evs.ip | Sort-Object -Unique)
         $parts = @($opc.GetEnumerator() | Select-Object -First 8 | ForEach-Object { "$($_.Value)× $($_.Key)" })
-        [void](Add-BtFinding $A 'MBX-FLAGGED-IP' $(if ($sent.Count) { 'critical' } else { 'high' }) $g.Name $evs[0].ts "Mailbox activity for $($g.Name) from flagged IPs" `
+        $sev = if (-not $firm) { 'medium' } elseif ($sent.Count) { 'critical' } else { 'high' }
+        $title = if ($firm) { "Mailbox activity for $($g.Name) from flagged IPs" } else { "Mailbox activity for $($g.Name) from an address with one weak indicator" }
+        [void](Add-BtFinding $A 'MBX-FLAGGED-IP' $sev $g.Name $evs[0].ts $title `
             ("$($evs.Count) audit events from $($ips -join ', ') between $(Format-BtHuman $evs[0].ts) and $(Format-BtHuman $evs[-1].ts): $($parts -join ', ')." +
-             $(if ($items) { " About $items mail items were read." } else { '' }) + $(if ($sent.Count) { " $($sent.Count) message(s) were sent." } else { '' })) `
+             $(if ($items) { " About $items mail items were read." } else { '' }) + $(if ($sent.Count) { " $($sent.Count) message(s) were sent." } else { '' }) +
+             $(if (-not $firm) { ' Nothing else ties the address to an intruder, and a VPN or the user''s own tooling would look the same, so confirm with the user before acting.' } else { '' })) `
             -Ip $ips[0] -Reasons @($ips | ForEach-Object { "${_}: $((@($A.Flagged[$_]) | Sort-Object) -join ', ')" }) -Events $evs `
             -Evidence ([ordered]@{ operations = $opc; 'mail items accessed' = $items; 'sent subjects' = $sent; files = $files
-                                   first = Format-BtIso $evs[0].ts; last = Format-BtIso $evs[-1].ts }))
+                                   first = Format-BtIso $evs[0].ts; last = Format-BtIso $evs[-1].ts; corroborated = $firm }))
+      }
     }
     $has = $ops -contains 'MailItemsAccessed'
     Set-BtRuleStatus $A 'MBX-FLAGGED-IP' $(if ($has) { 'ran' } else { 'partial' }) $(if ($has) { '' } else { 'no MailItemsAccessed records, so mail reads are not visible' })

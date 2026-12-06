@@ -49,6 +49,7 @@ Invoke-BecTriage .\INC-1042 -OutputPath .\INC-1042-report -Case 'INC-1042 Contos
 | `SignIns` | Interactive and non-interactive sign-ins (Graph beta, which adds session ID, ASN and user agent) | The accounts, plus tenant-wide password and MFA failures so sprays and fatigue runs are visible |
 | `DirectoryAudit` | Entra directory audit log | Tenant-wide |
 | `RiskDetections`, `RiskyUsers` | Identity Protection | Tenant-wide |
+| `Domains` | The tenant's domains. BecTriage uses the verified ones to tell internal addresses from external. | Tenant-wide |
 | `Users`, `AdminRoles`, `MFA`, `Devices` | Directory state: password-change dates, role members, MFA registration, registered devices | Tenant-wide |
 | `OAuth` | Delegated grants, and application permissions held by third-party apps | Tenant-wide |
 | `ConditionalAccess` | Policies, including grant controls | Tenant-wide |
@@ -63,6 +64,7 @@ Use `-Include` / `-Exclude` to choose sources, and `Get-BecCollectionSource` to 
 
 **Service limits handled for you:**
 - The audit log search is cut into one-day slices. Any slice that reaches the 50,000-record session cap is split and searched again.
+- Each slice is checked against the number of records the search said it had. A slice that comes back short is searched again in a new session, up to three times. If records are still missing, the `AuditLog` source is marked `partial`, the note says how many, and `collection.log` lists the times to collect again. BecTriage repeats that note on its Coverage tab.
 - Message trace runs in 10-day queries and pages back through results 5,000 rows at a time.
 - Graph paging and throttling (429 / 503 with `Retry-After`) are retried.
 - A source that fails is recorded and the rest carry on.
@@ -71,17 +73,20 @@ Use `-Include` / `-Exclude` to choose sources, and `Get-BecCollectionSource` to 
 
 ```
 INC-1042/
-  collection.json          manifest: tool version, case, window, accounts, operator, tenant, per-source status, SHA-256 of every file
+  collection.json          manifest: tool version, case, window, accounts, operator, tenant, verified domains, per-source status, SHA-256 of every file
+  collection.json.sha256   SHA-256 of the manifest itself
   collection.log           timestamped log of every step
   UnifiedAuditLog/UAL.jsonl
   EntraID/SignInLogs/*.jsonl, EntraID/AuditLogs/DirectoryAudits.jsonl, EntraID/**/*.csv
-  Exchange/*.csv
-  MessageTrace/<account>-MTL.csv
+  Exchange/InboxRules.jsonl, Exchange/*.csv
+  MessageTrace/<account>-MTL.jsonl
 ```
 
-Logs are written as JSON lines, so nested fields survive. Snapshots are written as CSV. Each new collection needs an empty folder.
+Logs are written as JSON lines, so nested fields survive. So are message trace and inbox rules, whose subjects and rule names are free text written by other people. The remaining snapshots are CSV. Each new collection needs an empty folder.
 
-When BecTriage reads a collection folder, it checks every file against `collection.json`. The report shows who collected the evidence, when, and whether every hash still matches. Changed or missing files are called out.
+`Invoke-BecCollection` returns the manifest's SHA-256 as `ManifestSha256` and writes it to `collection.json.sha256`. **Record that value in your case notes when the collection finishes.** The file hashes show that nothing changed since the manifest was written; the value in your notes is what shows the manifest itself is the one written at collection.
+
+When BecTriage reads a collection folder, it checks every file against `collection.json` and the manifest against `collection.json.sha256`. The report shows who collected the evidence, when, the manifest hash, and the result of the check. Files that changed, are missing, or sit in the folder without being in the manifest are called out. Keep report output out of the collection folder.
 
 ## Testing
 

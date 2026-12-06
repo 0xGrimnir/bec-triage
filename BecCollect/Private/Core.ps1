@@ -13,7 +13,7 @@ function New-BcContext {
         OutDir = (Resolve-Path $OutDir).Path; Start = $Start; End = $End; Users = @($Users); Case = $Case
         Log = Join-Path (Resolve-Path $OutDir).Path 'collection.log'
         Sources = [ordered]@{}; Notes = [System.Collections.Generic.List[string]]::new()
-        Started = [datetime]::UtcNow; UserMap = $null
+        Started = [datetime]::UtcNow; UserMap = $null; Domains = @()
     }
     Write-BcLog $ctx 'INFO' "Collection started. Window $(Format-BcIso $Start) to $(Format-BcIso $End). Accounts: $(if ($Users) { $Users -join ', ' } else { '(tenant-wide)' })"
     return $ctx
@@ -172,9 +172,14 @@ function Write-BcManifest {
             graph_auth = if ($mg) { "$($mg.AuthType)" } else { '' }; tenant_id = if ($mg) { "$($mg.TenantId)" } else { '' }
             exchange_account = if ($exo) { "$($exo.UserPrincipalName)" } else { '' }; exchange_org = if ($exo) { "$($exo.Organization)" } else { '' }
         }
+        tenant_domains = @($Ctx.Domains)
         parameters = $Parameters; sources = $Ctx.Sources; notes = @($Ctx.Notes); files = @($files)
     }
     $path = Join-Path $Ctx.OutDir 'collection.json'
     [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $manifest -Depth 10), [Text.UTF8Encoding]::new($false))
+    # The manifest's own hash goes beside it (not in the log, which the manifest already covers).
+    # Noted in the case record at collection time, it is what shows the manifest was not rewritten later.
+    $manifest['manifest_sha256'] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$path.sha256", "$($manifest['manifest_sha256'])  collection.json`n", [Text.UTF8Encoding]::new($false))
     return $manifest
 }

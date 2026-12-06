@@ -24,7 +24,7 @@ Describe 'Collection from the fake tenant' {
     }
     It 'collects every source successfully' {
         foreach ($s in $script:C.Manifest.sources.PSObject.Properties) { "$($s.Name)=$($s.Value.status)" | Should -Be "$($s.Name)=ok" }
-        @($script:C.Manifest.sources.PSObject.Properties).Count | Should -Be 17
+        @($script:C.Manifest.sources.PSObject.Properties).Count | Should -Be 18
     }
     It 'only ever reads' {
         @($global:FakeCalls | Where-Object { $_ -like 'GRAPH *' -and $_ -notlike 'GRAPH GET *' }) | Should -HaveCount 0
@@ -49,7 +49,19 @@ Describe 'Collection from the fake tenant' {
         Test-Path (Join-Path $script:C.Out 'EntraID/SignInLogs/SignIns-failures-all-users.jsonl') | Should -BeTrue
     }
     It 'collects inbox rules for shared mailboxes as well as the accounts' {
-        (Import-Csv (Join-Path $script:C.Out 'Exchange/InboxRules.csv')).UserName | Should -Contain 'ap-shared@harborline.example'
+        (Get-Content (Join-Path $script:C.Out 'Exchange/InboxRules.jsonl') | ConvertFrom-Json).UserName | Should -Contain 'ap-shared@harborline.example'
+    }
+    It 'writes text that people outside the tenant can set (rule names, subjects) as JSON lines, not spreadsheet cells' {
+        @(Get-ChildItem (Join-Path $script:C.Out 'MessageTrace') -Filter '*-MTL.jsonl').Count | Should -BeGreaterThan 0
+        @(Get-ChildItem $script:C.Out -Recurse -Filter '*.csv' | Where-Object { $_.Name -match 'InboxRules|MTL' }) | Should -HaveCount 0
+    }
+    It 'records the tenant''s verified domains' {
+        (@($script:C.Manifest.tenant_domains) -join ', ') | Should -Be 'harborline.example, harborline.onmicrosoft.example'
+    }
+    It 'returns the manifest hash and writes it beside the manifest' {
+        $actual = (Get-FileHash (Join-Path $script:C.Out 'collection.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $script:C.Result.ManifestSha256 | Should -Be $actual
+        (Get-Content (Join-Path $script:C.Out 'collection.json.sha256') -Raw) | Should -Match "^$actual  collection\.json"
     }
 }
 
@@ -81,17 +93,56 @@ Describe 'Collected evidence analysed by BecTriage' {
         ($f.reasons -join ' ') | Should -Not -Match 'grant controls'
     }
     It 'reports the collection and verifies its hashes' {
-        $script:H | Should -Match 'All file hashes match collection.json'
+        $script:H | Should -Match 'Every file in the folder matches its hash in collection\.json \(manifest SHA-256 [0-9a-f]{64}\)'
+        $script:H | Should -Match 'The manifest matches collection\.json\.sha256'
+        $script:H | Should -Not -Match 'INTEGRITY CHECK FAILED'
+    }
+    It 'takes the tenant domains from the collection instead of guessing' {
+        $script:D.meta.tenant_domains | Should -Contain 'harborline.onmicrosoft.example'
+        $script:H | Should -Match 'Tenant domains taken from the collected directory data'
     }
 }
 
 Describe 'Collection safeguards' {
     It 'flags evidence changed after collection' {
         $c = Invoke-FakeCollection
-        Add-Content (Join-Path $c.Out 'Exchange/InboxRules.csv') '"x@harborline.example","tampered"'
+        Add-Content (Join-Path $c.Out 'Exchange/InboxRules.jsonl') '{"UserName":"x@harborline.example","RuleName":"tampered","MoveToFolder":"RSS Feeds"}'
         $rep = New-Out
         $null = Invoke-BecTriage -Path $c.Out -OutputPath $rep -WarningAction SilentlyContinue
-        (Get-Content (Join-Path $rep 'report.html') -Raw) | Should -Match 'HASH CHECK FAILED'
+        (Get-Content (Join-Path $rep 'report.html') -Raw) | Should -Match 'INTEGRITY CHECK FAILED: 1 changed, 0 missing, 0 not in the manifest'
+    }
+    It 'flags evidence added to the folder after collection' {
+        $c = Invoke-FakeCollection
+        Set-Content (Join-Path $c.Out 'UnifiedAuditLog/extra.jsonl') '{"CreationTime":"2026-11-10T10:00:00","Id":"added-1","Operation":"Send","Workload":"Exchange","UserId":"dana.whitfield@harborline.example"}'
+        $rep = New-Out
+        $warn = @(Invoke-BecTriage -Path $c.Out -OutputPath $rep 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+        ($warn -join "`n") | Should -Match 'not in the manifest \(added after collection\): UnifiedAuditLog/extra\.jsonl'
+        (Get-Content (Join-Path $rep 'report.html') -Raw) | Should -Match 'INTEGRITY CHECK FAILED: 0 changed, 0 missing, 1 not in the manifest'
+    }
+    It 'flags a manifest rewritten after collection' {
+        $c = Invoke-FakeCollection
+        $mf = Join-Path $c.Out 'collection.json'
+        (Get-Content $mf -Raw).Replace('"Fake tenant"', '"Another case"') | Set-Content $mf -NoNewline
+        $rep = New-Out
+        $null = Invoke-BecTriage -Path $c.Out -OutputPath $rep -WarningAction SilentlyContinue
+        (Get-Content (Join-Path $rep 'report.html') -Raw) | Should -Match 'collection\.json does not match its recorded hash'
+    }
+    It 'searches a short audit slice again and collects all of it' {
+        $global:FakeUalShort = 1; $global:FakeShortSessions = @{}
+        try { $c = Invoke-FakeCollection } finally { $global:FakeUalShort = 0 }
+        $c.Manifest.sources.AuditLog.status | Should -Be 'ok'
+        $expected = @($global:FakeUal | Where-Object { $_.UserIds -in $script:Accounts -or $_.RecordType -eq 'ExchangeAdmin' }).Count
+        @(Get-Content (Join-Path $c.Out 'UnifiedAuditLog/UAL.jsonl') | ForEach-Object { ($_ | ConvertFrom-Json).Id } | Sort-Object -Unique).Count | Should -Be $expected
+        (Get-Content (Join-Path $c.Out 'collection.log') -Raw) | Should -Match 'the search reported \d+ records and returned \d+ \(attempt 1 of 3\)'
+    }
+    It 'says so when the audit search keeps returning fewer records than it reported' {
+        $global:FakeUalShort = 100000; $global:FakeShortSessions = @{}
+        try { $c = Invoke-FakeCollection } finally { $global:FakeUalShort = 0 }
+        $c.Manifest.sources.AuditLog.status | Should -Be 'partial'
+        $c.Manifest.sources.AuditLog.note | Should -Match 'INCOMPLETE: the search reported \d+ more record'
+        $rep = New-Out
+        $null = Invoke-BecTriage -Path $c.Out -OutputPath $rep -WarningAction SilentlyContinue
+        (Get-Content (Join-Path $rep 'report.html') -Raw) | Should -Match 'Collector source AuditLog partial'
     }
     It 'records a failing source and carries on' {
         $global:FakeFail = @('identity/conditionalAccess')
@@ -109,7 +160,7 @@ Describe 'Collection safeguards' {
     }
     It 'reports access per source' {
         $r = @(Test-BecCollectorAccess)
-        $r.Count | Should -Be 17
+        $r.Count | Should -Be 18
         @($r | Where-Object { $_.Status -ne 'OK' }) | Should -HaveCount 0
     }
 }

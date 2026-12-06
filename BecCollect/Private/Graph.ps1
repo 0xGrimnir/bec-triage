@@ -99,6 +99,19 @@ function Get-BcRiskyUsers {
     return @{ records = (Export-BcCsv (Get-BcPath $Ctx 'EntraID/IdentityProtection/RiskyUsers.csv') $rows) }
 }
 
+function Get-BcDomains {
+    # The tenant's own domains. BecTriage uses the verified ones to tell internal addresses from external.
+    param($Ctx)
+    $rows = foreach ($d in (Get-BcGraphAll (Get-BcUri 'v1.0' 'domains'))) {
+        [pscustomobject][ordered]@{
+            Id = $d.id; IsVerified = $d.isVerified; IsDefault = $d.isDefault; IsInitial = $d.isInitial
+            AuthenticationType = $d.authenticationType; SupportedServices = (Join-BcValues $d.supportedServices)
+        }
+    }
+    $Ctx.Domains = @($rows | Where-Object { $_.IsVerified -and $_.Id } | ForEach-Object { "$($_.Id)".ToLowerInvariant() } | Sort-Object -Unique)
+    return @{ records = (Export-BcCsv (Get-BcPath $Ctx 'EntraID/Domains/Domains.csv') $rows); note = "$($Ctx.Domains.Count) verified" }
+}
+
 function Get-BcUsers {
     param($Ctx)
     $map = Get-BcUserMap $Ctx

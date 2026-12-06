@@ -1,9 +1,30 @@
 # Scoring, response actions, report assembly and output files.
 
+function Get-BtScore {
+    # Points for one account. Two things keep the total honest:
+    #  - several sign-in findings about the same address describe one event, so they count once at the
+    #    strongest severity plus a small amount for each further one;
+    #  - low findings are context, so together they add at most LowCap.
+    param($Findings, $Points, $Scoring)
+    $sum = 0; $low = 0; $byIp = @{}
+    foreach ($f in $Findings) {
+        $p = [int]$Points[$f.severity]
+        if ($f.severity -eq 'low') { $low += $p }
+        elseif ($f.rule -like 'SI-*' -and $f.ip) { if (-not $byIp.ContainsKey($f.ip)) { $byIp[$f.ip] = New-BtList }; $byIp[$f.ip].Add($p) }
+        else { $sum += $p }
+    }
+    foreach ($k in $byIp.Keys) { $ps = @($byIp[$k] | Sort-Object -Descending); $sum += $ps[0] + $Scoring.SameAddressExtra * ($ps.Count - 1) }
+    return [int][math]::Min(100, $sum + [math]::Min($low, $Scoring.LowCap))
+}
+
 function Get-BtVerdict {
-    param([int]$Score)
-    if ($Score -ge 60) { return 'Likely compromised' }
-    if ($Score -ge 25) { return 'Suspicious' }
+    # A verdict needs evidence as well as points: no amount of low or medium findings makes an account
+    # Suspicious, and Likely compromised needs a critical finding or high findings from two different rules.
+    param([int]$Score, $Findings, $Scoring)
+    $crit = @($Findings | Where-Object { $_.severity -eq 'critical' }).Count
+    $highRules = @($Findings | Where-Object { $_.severity -eq 'high' } | ForEach-Object { $_.rule } | Sort-Object -Unique).Count
+    if ($Score -ge $Scoring.Likely -and ($crit -or $highRules -ge 2)) { return 'Likely compromised' }
+    if ($Score -ge $Scoring.Suspicious -and ($crit -or $highRules)) { return 'Suspicious' }
     if ($Score -gt 0) { return 'Review' }
     return 'No indicators'
 }
@@ -17,11 +38,11 @@ function Get-BtActions {
     $pc = $A.PwdChanged[$User]
     $pcNote = if ($pc -and $Last -and $pc -gt $Last) { " The password was already changed at $(Format-BtHuman $pc), after the last suspicious activity; sessions and grants still need revoking." }
               elseif ($pc) { " Password last changed $(Format-BtHuman $pc)$(if ($Last -and $pc -lt $Last) { ', before the suspicious activity ended' })." } else { '' }
-    $strong = @($rules | Where-Object { $_ -notin 'SI-MFA-FATIGUE', 'SI-LEGACY', 'MBX-DELEGATION', 'MBX-RULE-REMOVED', 'EXT-ALERT' })
+    $strong = @($Findings | Where-Object { (Get-BtSeverityRank $_.severity) -ge 2 -and $_.rule -notin 'SI-MFA-FATIGUE', 'SI-LEGACY', 'MBX-DELEGATION', 'MBX-RULE-REMOVED', 'EXT-ALERT' })
     if ($Verdict -in 'Likely compromised', 'Suspicious' -and $strong.Count) {
         & $add 'Contain the account' ("Revoke sessions and refresh tokens first, then reset the password. A reset alone does not end a replayed session." + $pcNote) "Revoke-MgUserSignInSession -UserId $q"
     }
-    elseif ($rules -contains 'SI-MFA-FATIGUE') {
+    elseif ($Findings | Where-Object { $_.rule -eq 'SI-MFA-FATIGUE' -and $_.severity -ne 'low' }) {
         & $add 'Reset the password' ("The password step succeeded before every denied prompt, so the attacker has it. Reset it and confirm number matching is enforced for push notifications." + $pcNote) ''
     }
     if ($A.Admins.ContainsKey($User)) {
@@ -61,7 +82,10 @@ function Get-BtActions {
                 & $add 'Review authentication methods' "A method was registered at $(Format-BtHuman $f.ts). Remove any method the user does not recognise, then require re-registration." "Get-MgUserAuthenticationMethod -UserId $q"
             }
             'MBX-FLAGGED-IP' {
-                if ($f.evidence['sent subjects'].Count -and -not ($Findings | Where-Object rule -eq 'MAIL-FRAUD-RCPT')) {
+                if (-not $f.evidence.corroborated) {
+                    & $add 'Confirm the activity from the weakly flagged address' "Ask the user whether $($f.ip) is theirs (a VPN, a script, an old device). If not, treat the account as compromised." ''
+                }
+                elseif ($f.evidence['sent subjects'].Count -and -not ($Findings | Where-Object rule -eq 'MAIL-FRAUD-RCPT')) {
                     $s0 = $f.evidence.first.Substring(0, 10); $e0 = (ConvertTo-BtUtc $f.evidence.last).AddDays(1).ToString('yyyy-MM-dd')
                     & $add 'Find and recall the fraudulent mail' 'Messages were sent from attacker infrastructure. Trace them, warn every external recipient by phone, and tell finance to hold payments to changed bank details.' "Get-MessageTraceV2 -SenderAddress $q -StartDate $s0 -EndDate $e0"
                 }
@@ -155,8 +179,14 @@ function New-BtReport {
     foreach ($s in $A.Si) { if ($s.status -eq 'success' -and $s.ip) { if (-not $okIps.ContainsKey($s.user)) { $okIps[$s.user] = @{} }; $okIps[$s.user][$s.ip] = 1 + $okIps[$s.user][$s.ip] } }
     foreach ($g in ($indicators | Where-Object { $_.user } | Group-Object { $_.user })) {
         $fs = @($g.Group | Sort-Object { if ($_.ts) { $_.ts } else { [datetime]::MaxValue } })
-        $score = [math]::Min(100, ($fs | ForEach-Object { $pts[$_.severity] } | Measure-Object -Sum).Sum)
-        $v = Get-BtVerdict $score
+        $score = Get-BtScore $fs $pts $A.Ref.Scoring
+        $v = Get-BtVerdict $score $fs $A.Ref.Scoring
+        if ($v -eq 'Review' -and $score -ge $A.Ref.Scoring.Suspicious) {
+            Add-BtContextNote $A $g.Name "Scored $score, but no finding is rated high or critical, so the verdict stays at Review."
+        }
+        elseif ($v -eq 'Suspicious' -and $score -ge $A.Ref.Scoring.Likely) {
+            Add-BtContextNote $A $g.Name "Scored $score, but Likely compromised needs a critical finding or high findings from two different rules."
+        }
         $strong = @($fs | Where-Object { (Get-BtSeverityRank $_.severity) -ge 2 -and $_.ts })
         $first = if ($strong.Count) { ($strong.ts | Measure-Object -Minimum).Minimum } else { $null }
         $last = if ($strong.Count) { ($strong.ts | Measure-Object -Maximum).Maximum } else { $null }
@@ -240,7 +270,8 @@ function New-BtReport {
     # coverage
     $notes = New-BtList; foreach ($n in $A.Notes) { $notes.Add($n) }
     $opCount = @{}; foreach ($e in $A.Ual) { $opCount[$e.op] = 1 + $opCount[$e.op] }
-    $ops = $opCount.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 40 | ForEach-Object { , @($_.Key, $_.Value) }
+    $ops = New-BtList
+    foreach ($kv in ($opCount.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 40)) { $ops.Add(@($kv.Key, $kv.Value)) }
     $span = { param($list) $lo = $null; $hi = $null; foreach ($e in $list) { $t = $e.ts; if ($t) { if ($null -eq $lo -or $t -lt $lo) { $lo = $t }; if ($null -eq $hi -or $t -gt $hi) { $hi = $t } } }; , @($lo, $hi) }
     $su = & $span $A.Ual; $ss = & $span $A.Si
     if (-not $A.Si.Count) { $notes.Add('No sign-in data: sign-in detections and IP correlation did not run.') }
@@ -254,7 +285,15 @@ function New-BtReport {
     foreach ($col in @($Evidence.Collections)) {
         $who = (@($col.operator.graph_account, $col.operator.graph_app, $col.operator.exchange_account) | Where-Object { $_ } | Select-Object -First 1)
         $notes.Add("Collected by BecCollect $($col.started) to $($col.finished)$(if ($who) { " as $who" }), window $($col.window). " +
-            $(if ($col.verified) { 'All file hashes match the collection manifest.' } else { "HASH CHECK FAILED: $(@($col.changed).Count) changed, $(@($col.missing).Count) missing." }))
+            $(if ($col.verified) {
+                "Every file in the folder matches its hash in collection.json (manifest SHA-256 $($col.manifest_sha256)). " +
+                $(if ($col.manifest_matches_record) { 'The manifest matches collection.json.sha256; compare that value with the one noted at collection time.' }
+                  else { 'Compare the manifest hash with the one noted at collection time: the file hashes only show nothing changed since the manifest was written.' })
+              }
+              else {
+                "INTEGRITY CHECK FAILED: $(@($col.changed).Count) changed, $(@($col.missing).Count) missing, $(@($col.unlisted).Count) not in the manifest" +
+                $(if ($col.manifest_matches_record -eq $false) { '; collection.json does not match its recorded hash' } else { '' }) + '.'
+              }))
         foreach ($s in @($col.sources.PSObject.Properties)) {
             if ($s.Value.status -in 'failed', 'partial') { $notes.Add("Collector source $($s.Name) $($s.Value.status): $($s.Value.note)") }
         }
@@ -311,17 +350,24 @@ function Export-BtReport {
     $json = ConvertTo-Json -InputObject ([ordered]@{ meta = $Report.meta; users = $Report.users; findings = $Report.findings }) -Depth 30
     [IO.File]::WriteAllText((Join-Path $OutDir 'findings.json'), $json, [Text.UTF8Encoding]::new($false))
     $Report.findings | ForEach-Object {
-        [pscustomobject]@{ id = $_.id; time_utc = $_.ts; severity = $_.severity; kind = $_.kind; rule = $_.rule; user = $_.user; ip = $_.ip
-                           title = $_.title; summary = $_.summary; reasons = ($_.reasons -join ' | '); mitre = $_.mitre }
+        [pscustomobject]@{ id = $_.id; time_utc = $_.ts; severity = $_.severity; kind = $_.kind; rule = $_.rule; user = (ConvertTo-BtCsvCell $_.user); ip = (ConvertTo-BtCsvCell $_.ip)
+                           title = (ConvertTo-BtCsvCell $_.title); summary = (ConvertTo-BtCsvCell $_.summary); reasons = (ConvertTo-BtCsvCell ($_.reasons -join ' | ')); mitre = $_.mitre }
     } | Export-Csv -LiteralPath (Join-Path $OutDir 'findings.csv') -NoTypeInformation -Encoding utf8BOM
     $Report.timeline | ForEach-Object {
-        [pscustomobject]@{ time_utc = $_[0]; source = $_[1]; user = $_[2]; operation = $_[3]; ip = $_[4]; country = $_[5]; detail = $_[6]
+        [pscustomobject]@{ time_utc = $_[0]; source = $_[1]; user = (ConvertTo-BtCsvCell $_[2]); operation = (ConvertTo-BtCsvCell $_[3]); ip = (ConvertTo-BtCsvCell $_[4])
+                           country = (ConvertTo-BtCsvCell $_[5]); detail = (ConvertTo-BtCsvCell $_[6])
                            flagged = $(if ($_[7]) { 'yes' } else { '' }); findings = ($_[8] -join ' ') }
     } | Export-Csv -LiteralPath (Join-Path $OutDir 'timeline.csv') -NoTypeInformation -Encoding utf8BOM
     if (-not $NoHtml) {
-        $data = (ConvertTo-Json -InputObject $Report -Depth 30 -Compress).Replace('</', '<\/')
+        # < > & and quotes are written as \uXXXX so no log text can end or reshape the data block
+        $data = ConvertTo-Json -InputObject $Report -Depth 30 -Compress -EscapeHandling EscapeHtml
         $title = [Net.WebUtility]::HtmlEncode($(if ($Report.meta.case) { $Report.meta.case } else { 'M365 BEC triage' }))
-        $page = (Get-Content -LiteralPath $TemplatePath -Raw).Replace('__TITLE__', $title).Replace('__DATA__', $data)
+        $template = Get-Content -LiteralPath $TemplatePath -Raw
+        # the page may run its own script and nothing else: the policy names that script by hash
+        $code = [regex]::Match($template, '(?s)<script>(.*?)</script>').Groups[1].Value -replace "`r`n?", "`n"
+        $hash = [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($code)))
+        $csp = "default-src 'none'; script-src 'sha256-$hash'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+        $page = $template.Replace('__CSP__', $csp).Replace('__TITLE__', $title).Replace('__DATA__', $data)
         [IO.File]::WriteAllText((Join-Path $OutDir 'report.html'), $page, [Text.UTF8Encoding]::new($false))
     }
 }

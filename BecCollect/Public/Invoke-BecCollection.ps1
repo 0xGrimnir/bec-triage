@@ -4,6 +4,7 @@ $script:Sources = [ordered]@{
     DirectoryAudit   = @('Graph', 'Entra directory audit log (tenant-wide)')
     RiskDetections   = @('Graph', 'Identity Protection risk detections')
     RiskyUsers       = @('Graph', 'Identity Protection risky users')
+    Domains          = @('Graph', 'Tenant domains (verified domains mark addresses as internal)')
     Users            = @('Graph', 'Users with password-change and sign-in activity')
     AdminRoles       = @('Graph', 'Directory role members')
     MFA              = @('Graph', 'MFA registration details')
@@ -29,6 +30,7 @@ function Invoke-BecCollection {
     (and the tenant-wide state that is cheap to pull) into one folder that Invoke-BecTriage reads directly.
     Only read operations are used. Every file is hashed into collection.json, with operator, tenant, time window
     and parameters; collection.log records each step. A failing source is logged and the rest continue.
+    The manifest's own SHA-256 is returned and written to collection.json.sha256: note it in the case record.
 
     Connect first with Connect-BecTenant (or Connect-MgGraph / Connect-ExchangeOnline yourself).
 
@@ -86,7 +88,7 @@ function Invoke-BecCollection {
 
     $runners = @{
         SignIns = { Get-BcSignIns $Ctx }; DirectoryAudit = { Get-BcDirectoryAudit $Ctx }; RiskDetections = { Get-BcRiskDetections $Ctx }
-        RiskyUsers = { Get-BcRiskyUsers $Ctx }; Users = { Get-BcUsers $Ctx }; AdminRoles = { Get-BcAdminRoles $Ctx }; MFA = { Get-BcMfa $Ctx }
+        RiskyUsers = { Get-BcRiskyUsers $Ctx }; Domains = { Get-BcDomains $Ctx }; Users = { Get-BcUsers $Ctx }; AdminRoles = { Get-BcAdminRoles $Ctx }; MFA = { Get-BcMfa $Ctx }
         OAuth = { Get-BcOAuth $Ctx }; ConditionalAccess = { Get-BcConditionalAccess $Ctx }; Devices = { Get-BcDevices $Ctx }; Alerts = { Get-BcAlerts $Ctx }
         AuditLog = { Get-BcAuditLog $Ctx -TenantWide:$TenantWide }; InboxRules = { Get-BcInboxRules $Ctx -All:$AllMailboxes }
         TransportRules = { Get-BcTransportRules $Ctx }; MailboxConfig = { Get-BcMailboxConfig $Ctx }
@@ -111,6 +113,7 @@ function Invoke-BecCollection {
         PSTypeName = 'BecCollect.Result'
         OutputPath = $Ctx.OutDir
         Files = @($m.files).Count
+        ManifestSha256 = $m['manifest_sha256']
         Sources = @($m.sources.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Source = $_.Key; Status = $_.Value.status; Records = $_.Value.records; Note = $_.Value.note } })
     }
 }
@@ -152,6 +155,7 @@ function Test-BecCollectorAccess {
         DirectoryAudit = @('Graph', { & $g 'v1.0/auditLogs/directoryAudits?$top=1' })
         RiskDetections = @('Graph', { & $g 'v1.0/identityProtection/riskDetections?$top=1' })
         RiskyUsers = @('Graph', { & $g 'v1.0/identityProtection/riskyUsers?$top=1' })
+        Domains = @('Graph', { & $g 'v1.0/domains' })
         Users = @('Graph', { & $g 'v1.0/users?$top=1&$select=id,signInActivity' })
         AdminRoles = @('Graph', { & $g 'v1.0/directoryRoles?$top=1' })
         MFA = @('Graph', { & $g 'v1.0/reports/authenticationMethods/userRegistrationDetails?$top=1' })

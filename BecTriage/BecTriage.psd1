@@ -1,6 +1,6 @@
 @{
     RootModule           = 'BecTriage.psm1'
-    ModuleVersion        = '0.3.0'
+    ModuleVersion        = '0.4.0'
     GUID                 = '6f1d6a2e-3c1b-4b8e-9f63-2b7a4f0c9d51'
     Author               = 'Tyler Lee Jones'
     Copyright            = '(c) 2026 Tyler Lee Jones. Apache License 2.0.'
@@ -16,7 +16,7 @@
             Tags         = @('DFIR', 'IncidentResponse', 'Microsoft365', 'EntraID', 'BEC', 'UnifiedAuditLog', 'Forensics', 'ThreatHunting')
             LicenseUri   = 'https://github.com/0xGrimnir/bec-triage/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/0xGrimnir/bec-triage'
-            ReleaseNotes = '0.3.0: MCP server for AI-assisted investigation, with optional redaction. 0.2.0: PowerShell module with directory audit, message trace and configuration snapshot analysis.'
+            ReleaseNotes = '0.4.0: usual-address baselines, weak and strong IP indicators, verdicts that need a high or critical finding, tenant domains from directory data, fuller collection checks, wider pseudonymisation in the MCP server. 0.3.0: MCP server for AI-assisted investigation, with optional redaction. 0.2.0: PowerShell module with directory audit, message trace and configuration snapshot analysis.'
         }
     }
 }

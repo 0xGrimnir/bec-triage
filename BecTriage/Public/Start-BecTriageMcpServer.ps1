@@ -9,9 +9,10 @@ function Start-BecTriageMcpServer {
     message trace. Cases are folders of evidence (a BecCollect collection or any export folder BecTriage reads).
     The server only reads cases under -CaseRoot or named with -Case.
 
-    -Redact replaces email addresses, IP addresses and display names with consistent pseudonyms before anything is
-    sent to the client, and maps them back when the model passes them as tool arguments. Free-text fields such as
-    subjects and rule names can still contain personal data.
+    -Redact is best-effort pseudonymisation: addresses, account names, people's full names, the organisation's
+    domains and name, case names, IP addresses and GUIDs are replaced with consistent pseudonyms, which are mapped
+    back when the model passes them as tool arguments. Free-text fields such as subjects and rule names can still
+    contain personal data.
 
     .EXAMPLE
     Start-BecTriageMcpServer -CaseRoot D:\Cases -Redact

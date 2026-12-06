@@ -271,7 +271,7 @@ function Invoke-BtMailRules {
     foreach ($g in ($outbound | Group-Object { $_.sender })) {
         $u = $g.Name
         if (-not $A.Windows.ContainsKey($u)) { continue }
-        $attackerSubjects = @($A.Findings | Where-Object { $_.rule -eq 'MBX-FLAGGED-IP' -and $_.user -eq $u } | ForEach-Object { $_.evidence['sent subjects'] }) | Where-Object { $_ }
+        $attackerSubjects = @($A.Findings | Where-Object { $_.rule -eq 'MBX-FLAGGED-IP' -and $_.user -eq $u -and $_.evidence.corroborated } | ForEach-Object { $_.evidence['sent subjects'] }) | Where-Object { $_ }
         $inWin = @($g.Group | Where-Object { $m = $_; (Test-BtExternal $A $m.recipient) -and @($A.Windows[$u] | Where-Object { $_.a -le $m.ts -and $m.ts -le $_.b }).Count })
         if (-not $inWin.Count) { continue }
         $matched = @($inWin | Where-Object { $_.subject -in $attackerSubjects })
