@@ -49,6 +49,22 @@ function Invoke-BtSnapshotRules {
     }
     if ($rules.Count) { $A.Notes.Add("Inbox rules checked for $(@($rules | ForEach-Object { Get-BtRow $_ @('username', 'userprincipalname', 'mailboxownerid') } | Sort-Object -Unique).Count) mailbox(es) from the rules snapshot.") }
 
+    # ---- mailbox forwarding present at collection time
+    foreach ($r in @(Get-BtSnap $A 'MailboxForwarding')) {
+        $mbx = "$($r['userprincipalname'])".ToLowerInvariant()
+        $raw = "$($r['forwardingsmtpaddress']) $($r['forwardingaddress'])".Trim()
+        if (-not $raw) { continue }
+        $existing = $A.Findings | Where-Object { $_.rule -eq 'MBX-FORWARDING' -and $_.user -eq $mbx -and $_.severity -ne 'info' } | Select-Object -First 1
+        if ($existing) { $existing.reasons.Add('still set when mailbox configuration was collected'); $existing.evidence['present at collection'] = $true; continue }
+        $targets = @(Get-BtEmails $raw); if (-not $targets.Count) { $targets = @($raw -replace '(?i)smtp:', '') }
+        $ext = [bool]@($targets | Where-Object { $_ -match '@' -and (Test-BtExternal $A $_) }).Count
+        $keep = Test-BtTrue $r['delivertomailboxandforward']
+        [void](Add-BtFinding $A 'MBX-FORWARDING' $(if ($ext) { 'critical' } else { 'low' }) $mbx $null "$(if ($ext) { 'External' } else { 'Internal' }) forwarding on $mbx" `
+            ("Forwarding to $($targets -join ', ') was set when mailbox configuration was collected$(if ($keep) { ', with a copy kept in the mailbox' }). " +
+             'No matching change is in the loaded audit log, so it was set before the audit window or by a path the log did not capture.') `
+            -Raw $r -Evidence ([ordered]@{ 'forward to' = $targets; 'keep copy' = $keep; source = 'mailbox configuration snapshot' }))
+    }
+
     # ---- transport rules present at collection time
     foreach ($r in @(Get-BtSnap $A 'TransportRules')) {
         $desc = "$($r['description'])"
@@ -83,7 +99,7 @@ function Invoke-BtSnapshotRules {
             continue
         }
         if (-not $risky.Count -and -not $abused) { continue }
-        $principals = @($rows | ForEach-Object { if ($_['consenttype'] -eq 'AllPrincipals') { 'all users' } else { "$($_['principaldisplayname'])" } } | Where-Object { $_ } | Sort-Object -Unique)
+        $principals = @($rows | ForEach-Object { if ($_['consenttype'] -eq 'AllPrincipals') { 'all users' } elseif ($_['principaluserprincipalname']) { "$($_['principaluserprincipalname'])".ToLowerInvariant() } else { "$($_['principaldisplayname'])" } } | Where-Object { $_ } | Sort-Object -Unique)
         $consent = $A.Findings | Where-Object { $_.rule -eq 'ID-CONSENT' -and $_.evidence.app -eq $app } | Select-Object -First 1
         if ($consent) {
             $consent.reasons.Add('grant still in place when OAuth permissions were collected (consent not yet revoked)')
@@ -123,12 +139,13 @@ function Invoke-BtSnapshotRules {
     $ca = @(Get-BtSnap $A 'CAPolicies')
     if ($ca.Count) {
         $legacy = @($ca | Where-Object { "$($_['clientapptypes'])" -match '(?i)exchangeActiveSync|other' })
-        $enforced = @($legacy | Where-Object { "$($_['state'])" -eq 'enabled' })
+        $hasGrant = $ca[0].ContainsKey('grantcontrols')
+        $enforced = @($legacy | Where-Object { "$($_['state'])" -eq 'enabled' -and (-not $hasGrant -or "$($_['grantcontrols'])" -match '(?i)block') })
         if (-not $enforced.Count) {
             [void](Add-BtFinding $A 'PST-LEGACY-AUTH' 'high' '' $null 'Legacy authentication is not blocked' `
                 ('No enabled Conditional Access policy targets legacy clients (Exchange ActiveSync / other).' +
                  $(if ($legacy.Count) { " Present but not enforced: $(($legacy | ForEach-Object { "$($Q1)$($_['displayname'])$($Q2) ($($_['state']))" }) -join ', ')." } else { '' })) `
-                -Reasons @('the export does not include grant controls, so confirm the policy actually blocks') -Evidence ([ordered]@{ policies = @($legacy | ForEach-Object { "$($_['displayname']) [$($_['state'])]" }) }))
+                -Reasons @(if (-not $hasGrant) { 'the export does not include grant controls, so confirm the policy actually blocks' }) -Evidence ([ordered]@{ policies = @($legacy | ForEach-Object { "$($_['displayname']) [$($_['state'])]" }) }))
         }
         foreach ($p in ($ca | Where-Object { "$($_['state'])" -eq 'enabled' -and "$($_['excludeusers'])" })) {
             $names = @([regex]::Matches("$($p['excludeusers'])", '\(([^)]+)\)') | ForEach-Object { $_.Groups[1].Value })

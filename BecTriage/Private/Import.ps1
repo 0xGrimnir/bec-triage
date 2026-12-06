@@ -55,6 +55,7 @@ function Get-BtCsvKind {
     if ((& $has 'creationtime') -and (& $has 'operation') -and (& $has 'workload')) { return 'UALFlattened' }
     if (((& $has 'ip address') -and ((& $has 'date (utc)') -or (& $has 'date'))) -or
         ((& $has 'createddatetime') -and (& $has 'ipaddress') -and (& $has 'userprincipalname'))) { return 'SignIn' }
+    if ((& $has 'forwardingsmtpaddress') -and (& $has 'delivertomailboxandforward')) { return 'MailboxForwarding' }
     if ((& $has 'senderaddress') -and (& $has 'recipientaddress') -and ((& $has 'received') -or (& $has 'date'))) { return 'MessageTrace' }
     if ((& $has 'rulename') -and ((& $has 'movetofolder') -or (& $has 'forwardto'))) { return 'InboxRules' }
     if ((& $has 'mailboxownerid') -and (& $has 'movetofolder')) { return 'InboxRules' }
@@ -93,7 +94,7 @@ $script:KindLabels = @{
     RiskDetections = 'Risk detections'; RiskyUsers = 'Risky users (snapshot)'; CAPolicies = 'Conditional Access policies (snapshot)'
     MailboxPermissions = 'Mailbox permissions (snapshot)'; AuditStatus = 'Mailbox audit status (snapshot)'
     Devices = 'Devices (snapshot)'; RoleAssignments = 'Role assignments (snapshot)'; AdminRoles = 'Admin role members (snapshot)'
-    Users = 'Users (snapshot)'; SecurityAlerts = 'Security alerts'
+    Users = 'Users (snapshot)'; SecurityAlerts = 'Security alerts'; MailboxForwarding = 'Mailbox forwarding (snapshot)'
 }
 
 # ---------------------------------------------------------------- normalisers
@@ -298,7 +299,7 @@ function Import-BtEvidence {
     param([string[]]$Path, $Ref, [scriptblock]$Warn)
     $ev = [ordered]@{
         Ual = (New-BtList); SignIns = (New-BtList); Directory = (New-BtList); Mail = (New-BtList)
-        Snap = @{}; Inputs = (New-BtList); Lossy = $false
+        Snap = @{}; Inputs = (New-BtList); Lossy = $false; Collections = (New-BtList)
     }
     $files = foreach ($p in $Path) {
         if (Test-Path -LiteralPath $p -PathType Container) {
@@ -307,7 +308,28 @@ function Import-BtEvidence {
         elseif (Test-Path -LiteralPath $p -PathType Leaf) { Get-Item -LiteralPath $p }
         else { & $Warn "Input not found: $p" }
     }
+    # BecCollect manifests: verify every listed file against its recorded hash, then skip the manifest and log
+    $skip = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($mf in @($files | Where-Object { $_.Name -eq 'collection.json' })) {
+        [void]$skip.Add($mf.FullName)
+        $log = Join-Path $mf.DirectoryName 'collection.log'; [void]$skip.Add($log)
+        try { $m = Get-Content -LiteralPath $mf.FullName -Raw | ConvertFrom-Json } catch { & $Warn "$($mf.FullName): manifest could not be read"; continue }
+        if ($m.tool -ne 'BecCollect') { continue }
+        $bad = New-BtList; $missing = New-BtList
+        foreach ($entry in @($m.files)) {
+            $fp = Join-Path $mf.DirectoryName $entry.path
+            if (-not (Test-Path -LiteralPath $fp)) { $missing.Add($entry.path); continue }
+            if ((Get-FileHash -LiteralPath $fp -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$($entry.sha256)".ToLowerInvariant()) { $bad.Add($entry.path) }
+        }
+        $ev.Collections.Add([ordered]@{ folder = $mf.DirectoryName; case = "$($m.case)"; started = "$($m.started)"; finished = "$($m.finished)"
+            window = "$($m.window.start) to $($m.window.end)"; accounts = @($m.accounts); operator = $m.operator
+            tenant = "$($m.operator.tenant_id)"; verified = (-not $bad.Count -and -not $missing.Count); changed = @($bad); missing = @($missing)
+            sources = $m.sources; notes = @($m.notes) })
+        if ($bad.Count) { & $Warn "Evidence changed after collection (hash mismatch): $($bad -join ', ')" }
+        if ($missing.Count) { & $Warn "Files listed in the collection manifest are missing: $($missing -join ', ')" }
+    }
     foreach ($f in $files) {
+        if ($skip.Contains($f.FullName)) { continue }
         $info = [ordered]@{ file = $f.Name; path = $f.FullName; sha256 = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
                             bytes = $f.Length; kind = 'unrecognised'; records = 0; errors = 0 }
         $ev.Inputs.Add($info)

@@ -251,6 +251,15 @@ function New-BtReport {
         elseif (($ss[0] - $su[0]).TotalDays -gt 2) { $notes.Add("Sign-in data starts $([int]($ss[0] - $su[0]).TotalDays) days after the audit data. Entra keeps sign-ins for 30 days on P1/P2 (7 days on free), so early activity has no sign-in context.") }
     }
     if (-not $A.Ual.Count -and -not $A.Dir.Count) { $notes.Add('No audit log data: mailbox, OAuth and MFA-change detections did not run.') }
+    foreach ($col in @($Evidence.Collections)) {
+        $who = (@($col.operator.graph_account, $col.operator.graph_app, $col.operator.exchange_account) | Where-Object { $_ } | Select-Object -First 1)
+        $notes.Add("Collected by BecCollect $($col.started) to $($col.finished)$(if ($who) { " as $who" }), window $($col.window). " +
+            $(if ($col.verified) { 'All file hashes match the collection manifest.' } else { "HASH CHECK FAILED: $(@($col.changed).Count) changed, $(@($col.missing).Count) missing." }))
+        foreach ($s in @($col.sources.PSObject.Properties)) {
+            if ($s.Value.status -in 'failed', 'partial') { $notes.Add("Collector source $($s.Name) $($s.Value.status): $($s.Value.note)") }
+        }
+        foreach ($n in @($col.notes)) { if ($n) { $notes.Add("Collector: $n") } }
+    }
     if ($Evidence.Lossy) { $notes.Add('An AuditData-only CSV was loaded. Its nested fields were flattened by Export-Csv, so inbox-rule, consent and MFA details may be missing.') }
     if (-not $A.Mail.Count) { $notes.Add('No message trace loaded: the report cannot list who received mail sent by the attacker.') }
     $missingSnaps = @('InboxRules', 'OAuth', 'MailboxPermissions', 'AuditStatus', 'CAPolicies', 'MFA') | Where-Object { -not $Evidence.Snap.ContainsKey($_) }
@@ -285,7 +294,7 @@ function New-BtReport {
     return [ordered]@{
         meta = $meta; findings = $findOut; users = $users; ips = @($ipRows); timeline = $tl
         coverage = [ordered]@{
-            inputs = @($Evidence.Inputs); sources = $sources
+            inputs = @($Evidence.Inputs); sources = $sources; collections = @($Evidence.Collections)
             rules = @($A.Ref.Rules.Keys | ForEach-Object {
                 $d = $A.Ref.Rules[$_]; $st = $A.RuleStatus[$_]
                 [ordered]@{ rule = $_; name = $d[0]; source = $d[1]; mitre = $d[2]; kind = $d[3]

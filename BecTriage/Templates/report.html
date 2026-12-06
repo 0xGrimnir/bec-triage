@@ -363,6 +363,16 @@ let syncTimeline = ()=>{};
   if (!C.notes.length) s.append(el('p',{class:'muted'},'No coverage gaps detected.'));
   for (const n of C.notes) s.append(el('div',{class:'note'},n));
   for (const w of C.warnings) s.append(el('div',{class:'note'},'Input warning: '+w));
+  for (const c of (C.collections||[])) {
+    s.append(el('h2',null,'Collection'));
+    const kv = el('dl',{class:'kv card',style:'padding:12px'});
+    const op = c.operator||{};
+    [['Case',c.case],['Collected',fmt(c.started)+' → '+fmt(c.finished)+' UTC'],['Window',c.window],['Accounts',(c.accounts||[]).join(', ')||'(tenant-wide)'],
+     ['Tenant',c.tenant],['Operator',[op.graph_account||op.graph_app, op.exchange_account].filter(Boolean).join(' / ')],['Host',(op.os_user||'')+'@'+(op.host||'')],
+     ['Integrity', c.verified? 'All file hashes match collection.json' : 'MISMATCH: changed '+(c.changed||[]).join(', ')+' missing '+(c.missing||[]).join(', ')]]
+      .forEach(([k,v])=>{ if(v) kv.append(el('dt',null,k), el('dd',{class:k==='Integrity'&&!c.verified?'skip':''},v)); });
+    s.append(kv);
+  }
   s.append(el('h2',null,'Sources'));
   s.append(el('div',{class:'card',style:'padding:12px'}, C.sources.map(x=>el('span',{class:'chip',style:x.records?'':'opacity:.55'}, x.source+' '+x.records.toLocaleString()))));
   s.append(el('h2',null,'Input files'));

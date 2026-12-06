@@ -1,8 +1,19 @@
-# BecTriage
+# BecTriage and BecCollect
 
-Offline triage for Microsoft 365 business email compromise (BEC), as a PowerShell 7 module.
+Collection and offline triage for Microsoft 365 business email compromise (BEC), as two PowerShell 7 modules:
 
-Point it at the evidence you already collected: the Unified Audit Log, Entra ID sign-in and directory audit logs, message trace, and configuration snapshots. It returns a ranked list of accounts with a response plan for each, every indicator with the evidence behind it, tenant posture gaps, and a merged timeline, all in one HTML file you can open anywhere.
+- **BecCollect** gathers the evidence read-only (Entra ID and Exchange Online logs and configuration) into one folder, with every file hashed into a manifest. See [docs/collector.md](docs/collector.md).
+- **BecTriage** analyses that folder offline: findings, scored accounts, posture gaps and a response plan per account.
+
+```powershell
+Connect-BecTenant -TenantId contoso.onmicrosoft.com
+Invoke-BecCollection -UserPrincipalName dana@contoso.com -StartDate (Get-Date).AddDays(-30) -OutputPath .\INC-1042
+Invoke-BecTriage .\INC-1042 -OutputPath .\INC-1042-report
+```
+
+## BecTriage
+
+Point it at the evidence you collected: the Unified Audit Log, Entra ID sign-in and directory audit logs, message trace, and configuration snapshots. It returns a ranked list of accounts with a response plan for each, every indicator with the evidence behind it, tenant posture gaps, and a merged timeline, all in one HTML file you can open anywhere.
 
 It reads [Microsoft-Extractor-Suite](https://github.com/invictus-ir/Microsoft-Extractor-Suite) output as is, as well as hand exports from the Purview and Entra portals. Files are identified by their content, so folder layout and names don't matter.
 
@@ -17,7 +28,7 @@ It reads [Microsoft-Extractor-Suite](https://github.com/invictus-ir/Microsoft-Ex
 
 ## Requirements
 
-PowerShell 7.2 or later on Windows, Linux or macOS. Nothing else: no Graph SDK, no Exchange module, no internet access.
+PowerShell 7.2 or later on Windows, Linux or macOS. BecTriage needs nothing else and makes no network calls. BecCollect needs `Microsoft.Graph.Authentication` and `ExchangeOnlineManagement`.
 
 ## Quick start
 
@@ -61,6 +72,7 @@ Get-BecTriageRule                                                     # the dete
 | Conditional Access | `Get-ConditionalAccessPolicies` | |
 | Mailbox permissions / audit status | `Get-MailboxPermissions`, `Get-MailboxAuditStatus` | |
 | Users, roles, devices | `Get-Users`, `Get-AdminUsers`, `Get-Roles`, `Get-Devices` | |
+| Mailbox forwarding | | BecCollect `MailboxConfig` |
 | Security alerts | `Get-SecurityAlerts` | |
 
 Things worth knowing about the inputs:
@@ -140,7 +152,8 @@ About 1,200 records a second in testing (33,500 audit and sign-in records in 27 
 
 ## Roadmap
 
-- **Companion collector**: a read-only, app-only collection module that writes exactly what BecTriage reads, so collection and analysis form one suite
+- Audit log collection through the Graph audit search API as an alternative to `Search-UnifiedAuditLog`
+- Multi-tenant collection runs for MSSPs (one app registration per client, one command)
 - Message-level exposure listing from `MailItemsAccessed`, for notification decisions
 - Allowlists for known VPN egress and travel
 - More rules: `Set-CASMailbox` protocol changes, junk-mail trusted senders, device registration correlated to sign-ins, OWA policy changes
@@ -153,6 +166,8 @@ About 1,200 records a second in testing (33,500 audit and sign-in records in 27 
 Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser
 Invoke-Pester ./tests
 ```
+
+BecCollect is tested against a fake tenant (`tests/FakeTenant.ps1`) built from the sample data: paging, audit-search sessions, failure isolation, read-only calls, hash verification, and a collect-then-analyse run that must reach the same verdicts.
 
 The tests cover the sample scenario end to end, every input path (Purview CSV, Extractor-Suite CSV, concatenated JSON, JSONL, portal CSV sign-ins, the UAL-logon fallback, lossy AuditData-only CSV), de-duplication, time filters, and HTML escaping of hostile content. GitHub Actions runs them on Windows and Linux.
 
