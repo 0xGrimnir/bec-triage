@@ -1,0 +1,8 @@
+﻿"user","MFAstatus","email","fido2","app","password","phone","softwareoath","hellobusiness","temporaryAccessPass","certificateBasedAuthConfiguration","qrcodepin"
+"dana.whitfield@harborline.example","Enabled","False","False","True","True","False","False","False","False","False","False"
+"marcus.reyes@harborline.example","Enabled","False","False","True","True","True","False","False","False","False","False"
+"priya.nair@harborline.example","Enabled","False","False","True","True","False","False","False","False","False","False"
+"jon.okafor@harborline.example","Enabled","False","False","True","True","False","False","False","False","False","False"
+"it.admin@harborline.example","Enabled","False","False","True","True","True","False","False","False","False","False"
+"svc.scanner@harborline.example","Disabled","False","False","False","True","False","False","False","False","False","False"
+"temp.contractor@harborline.example","Disabled","False","False","False","True","False","False","False","False","False","False"

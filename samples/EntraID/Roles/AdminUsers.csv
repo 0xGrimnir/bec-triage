@@ -1,0 +1,3 @@
+﻿"Role","UserName","UserId","DisplayName","Department","JobTitle","AccountEnabled","CreatedDateTime","LastInteractiveSignIn","LastNonInteractiveSignIn"
+"Global Administrator","it.admin@harborline.example","7e7ee6e8-1b69-4d94-bb5b-9776954adb25","Harborline IT Admin","IT","Administrator","True","2023-05-01T12:00:00Z","2026-11-24T14:00:00Z","2026-11-24T20:00:00Z"
+"Exchange Administrator","it.admin@harborline.example","7e7ee6e8-1b69-4d94-bb5b-9776954adb25","Harborline IT Admin","IT","Administrator","True","2023-05-01T12:00:00Z","2026-11-24T14:00:00Z","2026-11-24T20:00:00Z"

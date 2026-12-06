@@ -1,146 +1,161 @@
-# bec-triage
+# BecTriage
 
-Offline triage for Microsoft 365 business email compromise (BEC).
+Offline triage for Microsoft 365 business email compromise (BEC), as a PowerShell 7 module.
 
-You give it the Unified Audit Log and Entra ID sign-in exports you already pull during a BEC case. It returns a ranked list of accounts, every indicator it found with the evidence behind it, a merged timeline, and the containment steps for each account, all in a single HTML file you can open anywhere.
+Point it at the evidence you already collected: the Unified Audit Log, Entra ID sign-in and directory audit logs, message trace, and configuration snapshots. It returns a ranked list of accounts with a response plan for each, every indicator with the evidence behind it, tenant posture gaps, and a merged timeline, all in one HTML file you can open anywhere.
 
-- **One file, no installs.** Python 3.9+ standard library only. No network calls, no telemetry, nothing to `pip install` on a jump box.
-- **Correlation is the core.** Sign-in anomalies flag IPs and open time windows. Mailbox, OAuth and MFA activity tied to those IPs or windows is escalated. One inbox rule on its own is a lead. The same rule created from a replayed session's IP twenty minutes after a risky sign-in is a story.
-- **Honest about gaps.** The Coverage tab shows which detections could run on the data you gave it, and why some could not. Common reasons are a missing non-interactive sign-in export, no `MailItemsAccessed` records, and audit and sign-in exports that don't overlap in time.
-- **Evidence-friendly.** Inputs are read-only and hashed (SHA-256) in the report. Every finding links back to the raw records. Attacker-controlled strings such as rule names and subjects are rendered as text, never as HTML.
+It reads [Microsoft-Extractor-Suite](https://github.com/invictus-ir/Microsoft-Extractor-Suite) output as is, as well as hand exports from the Purview and Entra portals. Files are identified by their content, so folder layout and names don't matter.
+
+- **Correlation is the core.** Sign-in anomalies and Identity Protection detections flag IPs and open time windows. Mailbox, OAuth, MFA, directory and outbound-mail activity tied to those IPs or windows is escalated. One inbox rule on its own is a lead. The same rule, created from a replayed session's IP twenty minutes after a risky sign-in, is part of the attack.
+- **Events and state together.** The audit log shows what happened during the window. The snapshots show what is still in place, such as a forwarding rule created months earlier, a consent grant nobody revoked, or a mailbox with audit bypass turned on.
+- **Says what it couldn't see.** The Coverage tab lists which detections ran, which were partial and why: no non-interactive sign-ins, no `MailItemsAccessed`, lossy exports, or logs that don't overlap in time.
+- **Safe with evidence.** Inputs are read-only and their SHA-256 hashes appear in the report. It makes no network calls. Attacker-controlled text such as rule names and subjects is rendered as plain text, never as HTML.
 
 ![Overview](docs/report-overview.png)
 
-> **Status: v0.1, early.** The detections are heuristics tuned against synthetic data and public BEC tradecraft. Treat findings as leads for an analyst to verify, not conclusions.
+> **Status: v0.2, early.** The detections are heuristics tuned against synthetic data and public BEC tradecraft. Treat findings as leads for an analyst to verify, not conclusions. v0.1 was a Python prototype; it is preserved on the `python-prototype` branch.
+
+## Requirements
+
+PowerShell 7.2 or later on Windows, Linux or macOS. Nothing else: no Graph SDK, no Exchange module, no internet access.
 
 ## Quick start
 
-```bash
-python3 bec_triage.py samples -o demo-report --case "Demo (synthetic data)"
-# open demo-report/report.html
+```powershell
+git clone https://github.com/0xGrimnir/bec-triage
+Import-Module ./bec-triage/BecTriage/BecTriage.psd1
+
+Invoke-BecTriage ./bec-triage/samples -OutputPath ./demo -Case 'Demo (synthetic data)'
+# open ./demo/report.html
 ```
 
-The `samples/` folder holds a fictional tenant (`harborline.example`) with an adversary-in-the-middle BEC, an MFA-fatigue attempt, a password spray that lands on a service account, and benign activity that should stay quiet. Every IP address is from the RFC 5737 documentation ranges. `samples/make_samples.py` regenerates the dataset.
+`samples/` holds a fictional tenant (`harborline.example`) in Extractor-Suite's folder layout. It contains an adversary-in-the-middle BEC with OAuth persistence, inbox rules, forwarding, a phishing burst and fraudulent payment emails. It also has an MFA-fatigue attempt, a password spray that lands on an MFA-excluded service account, an old forwarding rule on a shared mailbox, and benign activity that should stay quiet. All IP addresses are from the RFC 5737 documentation ranges. `samples/make_samples.py` regenerates the data and is only used during development.
 
 On a real case:
 
-```bash
-python3 bec_triage.py ./evidence -o ./INC-1042-report \
-    --case "INC-1042 Contoso AP" --home-country US --tenant-domain contoso.com \
-    --ioc-ips known_bad_ips.txt
+```powershell
+Invoke-BecTriage -Path .\Output -OutputPath .\INC-1042 -Case 'INC-1042 Contoso AP' `
+    -HomeCountry US -TenantDomain contoso.com, contoso.onmicrosoft.com -IocFile .\bad-ips.txt
 ```
 
-Pass files or folders. Each file is identified from its contents, so names don't matter, except that "NonInteractive" in a sign-in file name marks those rows as non-interactive when the export has no such column.
-
-## Getting the data
-
-| Source | How | Notes |
-|---|---|---|
-| Unified Audit Log | Purview portal → **Audit** → search → **Export** (CSV) | The `AuditData` column is parsed. Older `UserIds` / `Operations` headers work too. |
-| Unified Audit Log | `Search-UnifiedAuditLog` → `Export-Csv` | Times are taken from `AuditData.CreationTime` (UTC), not the localised `CreationDate`. |
-| Unified Audit Log | JSON / JSONL from collection tools such as Microsoft-Extractor-Suite | Arrays of AuditData objects, or records with an `AuditData` field (string or object). |
-| Entra sign-ins | Entra admin center → **Sign-in logs** → **Download** (CSV or JSON) | Download **both** user (interactive) and non-interactive sign-ins. Token replay mostly shows up in non-interactive. |
-| Entra sign-ins | Graph `auditLogs/signIns` JSON | `value` wrappers and JSONL are handled. The beta schema adds `sessionId`, ASN and user agent. |
-
-A minimal PowerShell pull for one mailbox:
+The command returns a summary object (report path, counts, accounts with score and verdict). Use `-PassThru` to get the full report object instead.
 
 ```powershell
-Connect-ExchangeOnline
-$sid = [guid]::NewGuid().ToString(); $all = @()
-do {
-  $batch = Search-UnifiedAuditLog -StartDate (Get-Date).AddDays(-90) -EndDate (Get-Date) `
-           -UserIds victim@contoso.com -SessionId $sid -SessionCommand ReturnLargeSet -ResultSize 5000
-  $all += $batch
-} while ($batch.Count -gt 0)
-$all | Export-Csv ual.csv -NoTypeInformation -Encoding UTF8
+Import-BecEvidence .\Output | Select-Object -ExpandProperty Inputs   # what was recognised, record counts, hashes
+Get-BecTriageRule                                                     # the detection catalogue
 ```
 
-If no sign-in export is loaded, `UserLoggedIn` / `UserLoginFailed` records from the audit log are used instead. These have no location, ASN or risk data, so geography-based checks do not run, and the report says so. Overlapping exports are de-duplicated by record ID.
+## Inputs
+
+| Source | Extractor-Suite collector | Hand export |
+|---|---|---|
+| Unified Audit Log | `Get-UAL` (CSV, JSON, JSONL, SOF-ELK), `Get-UALGraph`, `Get-AdminAuditLog`, `Get-MailboxAuditLog` | Purview **Audit** export; `Search-UnifiedAuditLog \| Export-Csv` |
+| Entra sign-ins | `Get-GraphEntraSignInLogs` | Entra **Sign-in logs** download (CSV or JSON), interactive and non-interactive |
+| Entra directory audit | `Get-GraphEntraAuditLogs` | Graph `auditLogs/directoryAudits` JSON |
+| Message trace | `Get-MessageTraceLog` | `Get-MessageTraceV2 \| Export-Csv` |
+| Inbox rules | `Get-MailboxRules`, `Get-MailboxRulesGraph` | `Get-InboxRule \| Export-Csv` |
+| Transport rules | `Get-TransportRules` | `Get-TransportRule \| Export-Csv` |
+| OAuth grants | `Get-OAuthPermissionsGraph` | |
+| MFA status | `Get-MFA` | |
+| Risky users / risk detections | `Get-RiskyUsers`, `Get-RiskyDetections` | |
+| Conditional Access | `Get-ConditionalAccessPolicies` | |
+| Mailbox permissions / audit status | `Get-MailboxPermissions`, `Get-MailboxAuditStatus` | |
+| Users, roles, devices | `Get-Users`, `Get-AdminUsers`, `Get-Roles`, `Get-Devices` | |
+| Security alerts | `Get-SecurityAlerts` | |
+
+Things worth knowing about the inputs:
+- Extractor-Suite's JSON output appends one JSON array per page, so its files aren't single valid JSON documents. BecTriage reads them as they are.
+- **Avoid `Get-UAL -AuditDataOnly -Output CSV`.** `Export-Csv` flattens the nested fields to `System.Object[]`, which loses rule parameters, consent scopes and MFA detail. BecTriage warns when it sees that format.
+- When no sign-in export is loaded, sign-ins are rebuilt from the audit log's `UserLoggedIn` records. Those have no location, ASN or risk data, and the Coverage tab says so.
+- Overlapping exports are de-duplicated. Directory changes that appear in both the audit log and the Entra audit export are counted once.
+
+[docs/input-formats.md](docs/input-formats.md) lists the exact columns and shapes, taken from the Extractor-Suite v4.1.0 source.
 
 ## What it detects
+
+**Indicators** are scored against accounts:
 
 | Rule | Detects | ATT&CK |
 |---|---|---|
 | `SI-SESSION` | One session ID used from more than one country (AiTM / cookie replay) | T1550.004, T1557 |
 | `SI-RISK` | Entra ID risk level or risk events on a successful sign-in | T1078.004 |
-| `SI-TRAVEL` | Impossible travel between successful sign-ins (coordinates when present, otherwise a country change within 2 h) | T1078.004 |
-| `SI-RARE-COUNTRY` | Success from a country outside `--home-country` that appears on <30% of the account's active days. Downgraded when the device is a known compliant one. | T1078.004 |
-| `SI-HOSTING` | Success from a hosting/VPS ASN (DigitalOcean, OVH, M247, Contabo and others; extend with `--hosting-asn`) | T1078.004 |
-| `SI-UNUSUAL-UA` | Success with a scripted (python-requests, axios, Go, curl and others) or obsolete (MSIE, Windows 7) user agent | T1078.004 |
-| `SI-LEGACY` | Legacy-protocol success. Low when routine from the account's usual address, high from a new or flagged one. | T1078.004 |
-| `SI-SPRAY` / `SI-BRUTE` | ≥5 accounts failing from one IP within 60 min / ≥10 failures on one account within 30 min | T1110.003 / .001 |
-| `SI-SPRAY-SUCCESS` | Any success from a spraying or guessing IP | T1110 |
-| `SI-MFA-FATIGUE` | ≥3 denied MFA prompts within 60 min. Critical if a success from the same IP follows. | T1621 |
-| `SI-IOC` | Success from an address in `--ioc-ips` | |
-| `MBX-INBOX-RULE` | Rules scored on hiding folders (RSS, Conversation History, Archive and others), delete, mark-as-read, external forward, payment/security keywords, meaningless names and sender targeting. Covers `New-`/`Set-InboxRule` and Outlook's `UpdateInboxRules`. | T1564.008, T1114.003 |
+| `SI-TRAVEL` | Impossible travel (coordinates when present, otherwise a country change within 2 h) | T1078.004 |
+| `SI-RARE-COUNTRY` | Success from a country outside `-HomeCountry` that appears on <30% of the account's active days. Downgraded on a known compliant device. | T1078.004 |
+| `SI-HOSTING` | Success from a hosting/VPS ASN (extend with `-HostingAsn`) | T1078.004 |
+| `SI-UNUSUAL-UA` | Success with a scripted (python-requests, axios, Go, curl…) or obsolete (MSIE, Windows 7) user agent | T1078.004 |
+| `SI-LEGACY` | Legacy-protocol success. Low when routine from the usual address, high from a new or flagged one. | T1078.004 |
+| `SI-SPRAY` / `SI-BRUTE` / `SI-SPRAY-SUCCESS` | Password spray, password guessing, and any success from those IPs | T1110 |
+| `SI-MFA-FATIGUE` | ≥3 denied MFA prompts within 60 min. The password is known; critical if a success follows. | T1621 |
+| `SI-IOC` | Success from an address in `-IocFile` | |
+| `ID-RISK-DETECTION` / `ID-RISKY-USER` | Identity Protection detections, and accounts still at risk when collected | T1078.004 |
+| `MBX-INBOX-RULE` | Rules scored on hiding folders, delete, mark-as-read, external forward, payment/security keywords, meaningless names and sender targeting. Covers audit events (`New-`/`Set-InboxRule`, `UpdateInboxRules`) and the rules snapshot. | T1564.008, T1114.003 |
 | `MBX-FORWARDING` | `Set-Mailbox` forwarding (critical when external) | T1114.003 |
-| `MBX-TRANSPORT` | Transport rules that BCC, redirect or add recipients | T1114.003 |
-| `MBX-DELEGATION` | FullAccess / SendAs / SendOnBehalf grants; Default or Anonymous rights on folders | T1098.002 |
+| `MBX-TRANSPORT` | Transport rules that BCC, redirect or add recipients, or set SCL -1 | T1114.003 |
+| `MBX-DELEGATION` | FullAccess / SendAs / SendOnBehalf grants; Default or Anonymous rights on the Inbox | T1098.002 |
 | `MBX-SEARCH` | `SearchQueryPerformed` for invoice, wire, bank and similar terms | T1114.002 |
 | `MBX-MASS-DELETE` | ≥25 items deleted within 60 min | T1070.008 |
-| `MBX-FLAGGED-IP` | Everything the attacker's IPs did in the mailbox and files: items read, messages sent, files touched | T1114.002, T1534 |
-| `ID-CONSENT` | OAuth consent. High for mail scopes, critical for apps reported in BEC intrusions (starter list; extend with `--abused-app`). | T1528 |
+| `MBX-FLAGGED-IP` | Everything the attacker's IPs did in the mailbox and files | T1114.002, T1534 |
+| `MAIL-BURST` | One sender reaching ≥30 recipients within 60 min (phishing from a compromised mailbox) | T1534, T1566 |
+| `MAIL-FRAUD-RCPT` | External recipients of mail sent inside suspicious windows. Subjects matching attacker-sent mail are confirmed, and replies are listed. | T1534 |
+| `ID-CONSENT` | OAuth consent events and live delegated grants. High for mail scopes, critical for apps reported in BEC intrusions (`-AbusedApp` extends the list). | T1528 |
 | `ID-MFA-CHANGE` | Security info registered, changed or deleted | T1556.006 |
 | `ID-ROLE` / `ID-APP-CREDS` | Directory role assignment; secrets or certificates added to an app | T1098.003 / .001 |
-| `SP-ANON-LINK` | Anyone-links created from a flagged IP or inside a suspicious window (phishing lures hosted in the victim's OneDrive) | |
-| `MBX-RULE-REMOVED` | Rule removal or disable (informational: remediation or attacker cleanup) | |
+| `ID-CA-CHANGE` | Conditional Access policy added, changed or deleted (weakening raises severity) | T1556.009 |
+| `ID-FEDERATION` | Domain authentication or federation changed | T1484.002 |
+| `ID-USER-CREATED` | Accounts created during the investigated period | T1136.003 |
+| `SP-ANON-LINK` | Anyone-links created from a flagged IP or inside a suspicious window | |
+| `EXT-ALERT` | Microsoft security alerts naming the account | |
 
-**Correlation.** Any sign-in finding of medium severity or higher flags its IP and opens a 24-hour window (`--window-hours`). Every later successful sign-in from a flagged IP opens a new window too, so activity on day two is tied to the attacker's return rather than to the first alert. Audit-log findings that fall on a flagged IP or inside a window go up one severity level and record why.
+**Posture** findings cover tenant configuration and are not scored: no MFA registered, legacy authentication not blocked, accounts excluded from Conditional Access, mailbox auditing off or bypassed, applications with tenant-wide mail permissions, and devices registered during the period.
 
-**Scoring.** Each finding adds points: critical 40, high 25, medium 12, low 5, info 0, capped at 100. A score of 60 or more is *Likely compromised*, 25 or more is *Suspicious*, and anything above 0 is *Review*. Password-spray findings belong to the source IP, not to the accounts targeted, so they don't inflate scores.
+**Correlation.** Any sign-in finding of medium severity or higher, and any medium or high risk detection, flags its IP and opens a 24-hour window (`-WindowHours`). Every later successful sign-in from a flagged IP opens a new window, so day-two activity is tied to the attacker's return. Audit and directory findings on a flagged IP or inside a window go up one severity level and record why.
+
+**Scoring.** Each finding adds points: critical 40, high 25, medium 12, low 5, info 0, capped at 100. A score of 60 or more is *Likely compromised*, 25 or more is *Suspicious*, and anything above 0 is *Review*. Thresholds, keyword lists, hosting ASNs and the abused-app list are all in `BecTriage/Data/Reference.psd1`.
+
+**Response plan.** Each account gets ordered steps with copyable PowerShell: revoke sessions, revoke OAuth grants, review MFA methods, remove rules and forwarding, warn fraud recipients, recover deleted items, check the mailboxes the account could open. Each step accounts for what the snapshots show: whether the password was already changed, whether a rule was already removed, and whether a grant is still live.
+
+![Accounts](docs/report-accounts.png)
 
 ## Output
 
 | File | Contents |
 |---|---|
-| `report.html` | Self-contained report with Overview, Findings, Accounts (verdict, suggested response with copyable PowerShell, sign-in profile), Timeline, IP addresses and Coverage tabs. Prints cleanly to PDF. Light and dark themes. |
-| `findings.json` | Findings, per-account verdicts and actions, run metadata |
+| `report.html` | Self-contained report with Overview, Findings, Accounts, Posture, Timeline, IP addresses and Coverage tabs. Light and dark themes; prints to PDF. |
+| `findings.json` | Findings, per-account verdicts and response plans, run metadata |
 | `findings.csv` | One row per finding, for tickets and spreadsheets |
-| `timeline.csv` | Every event, with flagged rows and linked finding IDs |
+| `timeline.csv` | Every event across all sources, with flagged rows and linked finding IDs |
 
-![Accounts](docs/report-accounts.png)
+## Performance
 
-## Options
-
-```
---case NAME            case title on the report
---home-country CC      repeatable; default US
---tenant-domain DOM    repeatable; otherwise inferred from the data (shown in Coverage)
---ioc-ips FILE         one IP per line, # comments allowed
---hosting-asn N=Name   extra hosting ASN, repeatable
---abused-app NAME      extra OAuth app name to treat as known-abused, repeatable
---since / --until      UTC date or date-time bounds
---window-hours N       correlation window after a suspicious sign-in (default 24)
---no-html              JSON/CSV only
-```
-
-Detection thresholds live in the `DEFAULTS` block at the top of `bec_triage.py`.
+About 1,200 records a second in testing (33,500 audit and sign-in records in 27 s). A typical BEC case, a few mailboxes over 90 days, finishes in well under a minute. A whole-tenant UAL pull of a million records would take roughly 15 minutes. Most of the time goes to JSON parsing; filter your collection to the accounts and dates under investigation where you can.
 
 ## Limitations
 
-- Heuristics, not verdicts. Expect false positives from travel, corporate VPN egress in other countries, and users who really do file mail into Archive. Expect misses from attackers who use residential proxies in the victim's own city.
+- Heuristics, not verdicts. Expect false positives from travel and corporate VPN egress. Expect misses from attackers using residential proxies near the victim.
 - Visibility depends on licensing and settings. `MailItemsAccessed` and `SearchQueryPerformed` need Audit Premium or Microsoft's expanded logging. Entra keeps sign-ins for 30 days (P1/P2) or 7 days (free).
-- Location, ASN and risk come from Entra's own enrichment. The tool does no IP lookups of its own.
+- Extractor-Suite's Conditional Access export has no grant controls, so the legacy-authentication check can't confirm that a policy actually blocks.
+- Location, ASN and risk come from Entra's own enrichment. The module does no IP lookups.
 - Timestamps without a time zone are treated as UTC.
 - The hosting-ASN and abused-app lists are starting points. Check them against your own threat intel.
 
 ## Roadmap
 
-- Live collection through Microsoft Graph and Exchange Online (app-only, read-only) alongside the offline path
-- Message trace ingest, to list the external recipients of fraudulent mail
+- **Companion collector**: a read-only, app-only collection module that writes exactly what BecTriage reads, so collection and analysis form one suite
 - Message-level exposure listing from `MailItemsAccessed`, for notification decisions
-- Allowlists for known VPN egress and travel, plus a config file
-- More rules: `Set-CASMailbox` protocol changes, junk-mail trusted senders, device registration, OWA policy changes
-- Hunting-query export (KQL) for each finding
+- Allowlists for known VPN egress and travel
+- More rules: `Set-CASMailbox` protocol changes, junk-mail trusted senders, device registration correlated to sign-ins, OWA policy changes
+- KQL hunting queries generated per finding
+- PowerShell Gallery release
 
 ## Tests
 
-```bash
-python3 -m unittest discover -s tests -v
+```powershell
+Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser
+Invoke-Pester ./tests
 ```
 
-The tests cover the sample scenario end to end, portal CSV and Graph JSON sign-ins, UAL CSV, JSON and JSONL, the UAL-only fallback, de-duplication, time filters, and HTML escaping of hostile content.
+The tests cover the sample scenario end to end, every input path (Purview CSV, Extractor-Suite CSV, concatenated JSON, JSONL, portal CSV sign-ins, the UAL-logon fallback, lossy AuditData-only CSV), de-duplication, time filters, and HTML escaping of hostile content. GitHub Actions runs them on Windows and Linux.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). This project is not affiliated with Microsoft. Use it only on data you are authorised to investigate.
+MIT. See [LICENSE](LICENSE). Not affiliated with Microsoft or Invictus Incident Response. Use only on data you are authorised to investigate.

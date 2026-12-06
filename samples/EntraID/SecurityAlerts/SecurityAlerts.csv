@@ -1,0 +1,3 @@
+﻿"Id","Title","Category","Severity","Status","CreatedDateTime","EventDateTime","LastModifiedDateTime","AssignedTo","Description","DetectionSource","AffectedUser","AffectedHost","Provider"
+"0dd9f6f9-9879-471e-b3d5-a7557db3c841","Anomalous Token","InitialAccess","high","newAlert","2026-11-18T14:26:00Z","2026-11-18T14:19:40Z","2026-11-18T14:26:00Z","","Token replayed from an unusual location.","azureAdIdentityProtection","dana.whitfield@harborline.example","","IPC"
+"664606ff-69a9-48cf-b434-fe8de71f4d39","Suspicious inbox manipulation rule","DefenseEvasion","medium","newAlert","2026-11-18T14:52:00Z","2026-11-18T14:38:47Z","2026-11-18T14:52:00Z","","A suspicious inbox rule was created.","microsoftDefenderForCloudApps","dana.whitfield@harborline.example","","MCAS"

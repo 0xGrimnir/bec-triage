@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#f6f5f2;--panel:#ffffff;--panel2:#faf9f7;--ink:#1c1d21;--muted:#62656e;--faint:#8b8e96;--line:#e4e2dd;
+  --accent:#1f5fae;--accent-soft:#e8f0fa;--row:#fbfaf8;--flag:#fff4e5;--code:#f1efea;
+  --crit:#b3261e;--crit-bg:#fbe9e7;--high:#c2570c;--high-bg:#fdeee2;--med:#9a6b00;--med-bg:#fbf3dc;
+  --low:#3c6e8f;--low-bg:#e7f0f6;--info:#6b6f78;--info-bg:#eeeef0;--ok:#2f7a4a;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141518;--panel:#1c1e22;--panel2:#202227;--ink:#e8e8ea;--muted:#a3a6ad;--faint:#7c7f87;--line:#2e3036;
+  --accent:#7fb0ef;--accent-soft:#1f2a38;--row:#1f2125;--flag:#2d2416;--code:#25272c;
+  --crit:#ff8a80;--crit-bg:#3a1f1d;--high:#ffab6b;--high-bg:#3a2717;--med:#e6c25a;--med-bg:#332b14;
+  --low:#8cc2e6;--low-bg:#1b2a35;--info:#a3a6ad;--info-bg:#2a2c31;--ok:#7fd29b;}}
+:root[data-theme="dark"]{
+  --bg:#141518;--panel:#1c1e22;--panel2:#202227;--ink:#e8e8ea;--muted:#a3a6ad;--faint:#7c7f87;--line:#2e3036;
+  --accent:#7fb0ef;--accent-soft:#1f2a38;--row:#1f2125;--flag:#2d2416;--code:#25272c;
+  --crit:#ff8a80;--crit-bg:#3a1f1d;--high:#ffab6b;--high-bg:#3a2717;--med:#e6c25a;--med-bg:#332b14;
+  --low:#8cc2e6;--low-bg:#1b2a35;--info:#a3a6ad;--info-bg:#2a2c31;--ok:#7fd29b;}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
+a{color:var(--accent)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+header .wrap{padding-top:22px;padding-bottom:0}
+.eyebrow{font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:24px;margin:6px 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px}
+.sub span+span:before{content:"·";margin:0 8px;color:var(--faint)}
+.banner{margin:14px 0 0;padding:8px 12px;border-radius:6px;background:var(--accent-soft);color:var(--ink);font-size:13px}
+nav{display:flex;gap:2px;margin-top:16px;overflow-x:auto}
+nav button{border:0;background:none;color:var(--muted);font:500 14px var(--sans);padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav button .n{font:12px var(--mono);color:var(--faint);margin-left:4px}
+.theme{position:absolute;right:20px;top:20px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
+header{position:relative}
+main{padding:22px 0 60px}
+section.tab{display:none}section.tab.on{display:block}
+h2{font-size:16px;margin:26px 0 10px}h2:first-child{margin-top:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.kpi .v{font:600 26px/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--muted);font-size:12px;margin-top:4px}
+.kpi.alert .v{color:var(--crit)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.tscroll{overflow-x:auto}
+.mono{font-family:var(--mono);font-size:12px}
+.muted{color:var(--muted)}.faint{color:var(--faint)}
+.sev{display:inline-block;font:600 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.04em;padding:4px 7px;border-radius:4px;white-space:nowrap}
+.sev.critical{color:var(--crit);background:var(--crit-bg)}.sev.high{color:var(--high);background:var(--high-bg)}
+.sev.medium{color:var(--med);background:var(--med-bg)}.sev.low{color:var(--low);background:var(--low-bg)}.sev.info{color:var(--info);background:var(--info-bg)}
+.verdict{display:inline-block;font-weight:600;font-size:12px;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.v-likely{color:var(--crit);background:var(--crit-bg)}.v-susp{color:var(--high);background:var(--high-bg)}.v-review{color:var(--low);background:var(--low-bg)}
+.bar{height:6px;background:var(--line);border-radius:3px;width:110px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:8px}
+.bar i{display:block;height:100%;background:var(--crit)}
+.chip{display:inline-block;font:11px/1.4 var(--mono);padding:1px 6px;border-radius:4px;background:var(--code);color:var(--muted);margin:1px 3px 1px 0;white-space:nowrap}
+.chip.ip{color:var(--ink)}.chip.flag{background:var(--high-bg);color:var(--high)}
+.clickable{cursor:pointer}.clickable:hover td{background:var(--row)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.filters input[type=search],.filters select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:13px var(--sans)}
+.filters input[type=search]{min-width:220px;flex:1}
+.toggle{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;padding:5px 9px;font:12px var(--sans);cursor:pointer}
+.toggle.on{border-color:currentColor}
+.toggle.critical.on{color:var(--crit);background:var(--crit-bg)}.toggle.high.on{color:var(--high);background:var(--high-bg)}
+.toggle.medium.on{color:var(--med);background:var(--med-bg)}.toggle.low.on{color:var(--low);background:var(--low-bg)}.toggle.info.on{color:var(--info);background:var(--info-bg)}
+label.chk{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.finding{background:var(--panel);border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:12px 14px;margin-bottom:8px}
+.finding.critical{border-left-color:var(--crit)}.finding.high{border-left-color:var(--high)}.finding.medium{border-left-color:var(--med)}.finding.low{border-left-color:var(--low)}.finding.info{border-left-color:var(--info)}
+.fhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.fhead .t{font-weight:600;flex:1;min-width:240px;word-break:break-word}
+.fmeta{color:var(--muted);font-size:12px;margin:4px 0}
+.fmeta>*+*:before{content:"·";margin:0 7px;color:var(--faint)}
+.fsum{margin:6px 0 0;word-break:break-word}
+details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:13px}
+.kv{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:4px 14px;margin:10px 0;font-size:13px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-word}
+pre{background:var(--code);border-radius:6px;padding:10px;overflow:auto;font:12px/1.45 var(--mono);max-height:340px;margin:8px 0;white-space:pre-wrap;word-break:break-all}
+ul.reasons{margin:8px 0;padding-left:18px}ul.reasons li{margin:2px 0}
+.ucard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+.uhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.uhead .n{font:600 16px var(--sans);flex:1;word-break:break-all}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-top:12px}
+@media (max-width:860px){.cols{grid-template-columns:1fr}}
+h3{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.act{border-top:1px solid var(--line);padding:9px 0}.act:first-of-type{border-top:0;padding-top:0}
+.act b{display:block;font-size:13px}.act p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.cmd{position:relative}.cmd pre{margin:6px 0 0;padding-right:58px}
+.copy{position:absolute;right:6px;top:6px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:4px;font-size:11px;padding:2px 7px;cursor:pointer}
+.flist div{display:grid;grid-template-columns:78px 86px 1fr;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}
+.flist .sev{justify-self:start}.flist .mono{white-space:nowrap}
+.flist a{cursor:pointer;text-decoration:none;color:var(--ink)}.flist a:hover{text-decoration:underline}
+tr.flag td{background:var(--flag)}tr.flag td:first-child{box-shadow:inset 3px 0 0 var(--high)}
+.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--med);border-radius:8px;padding:10px 14px;margin:8px 0;font-size:13px}
+.nw{white-space:nowrap}td.det{word-break:break-word;min-width:320px;color:var(--muted)}
+#t-timeline td{padding:5px 10px;font-size:12.5px}
+.ok{color:var(--ok)}.ctx{color:var(--muted);font-size:13px;margin:6px 0 0}.skip{color:var(--high)}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:860px){.split{grid-template-columns:1fr}}
+footer{color:var(--faint);font-size:12px;padding:20px 0 40px;border-top:1px solid var(--line)}
+@media (max-width:600px){.wrap{padding:0 16px}h1{font-size:20px}.kv{grid-template-columns:1fr}.theme{display:none}}
+@media print{nav,.filters,.theme,.copy{display:none!important}section.tab{display:block!important;page-break-before:always}
+  section.tab:first-of-type{page-break-before:auto}details{display:block}details>*{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <button class="theme" id="theme" title="Toggle light/dark">Theme</button>
+  <div class="eyebrow">Microsoft 365 · Business email compromise triage</div>
+  <h1 id="title"></h1>
+  <div class="sub" id="sub"></div>
+  <div class="banner">Automated triage of exported logs. Findings are leads for an analyst to verify, not conclusions. All times are UTC.</div>
+  <nav id="nav" role="tablist"></nav>
+</div></header>
+<main><div class="wrap">
+  <section class="tab" id="t-overview"></section>
+  <section class="tab" id="t-findings"></section>
+  <section class="tab" id="t-users"></section>
+  <section class="tab" id="t-posture"></section>
+  <section class="tab" id="t-timeline"></section>
+  <section class="tab" id="t-ips"></section>
+  <section class="tab" id="t-coverage"></section>
+</div></main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function(){
+"use strict";
+const D = JSON.parse(document.getElementById('data').textContent);
+for (const r of D.timeline) { if (!Array.isArray(r[8])) r[8] = r[8] ? [r[8]] : []; }
+const M = D.meta, SEV = ['critical','high','medium','low','info'];
+const FBY = Object.fromEntries(D.findings.map(f=>[f.id,f]));
+function el(tag, attrs){
+  const n = document.createElement(tag);
+  if (attrs) for (const [k,v] of Object.entries(attrs)){
+    if (v===null||v===undefined||v===false) continue;
+    if (k==='class') n.className=v; else if (k==='text') n.textContent=v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v===true?'':v);
+  }
+  for (let i=2;i<arguments.length;i++){ const kids=[].concat(arguments[i]);
+    for (const k of kids){ if (k===null||k===undefined||k===false) continue; n.append(k instanceof Node?k:document.createTextNode(String(k))); } }
+  return n;
+}
+const fmt = t => t ? t.replace('T',' ').replace('Z','') : '';
+const sev = s => el('span',{class:'sev '+s,text:s});
+const vclass = v => v==='Likely compromised'?'v-likely':v==='Suspicious'?'v-susp':'v-review';
+const verdict = v => el('span',{class:'verdict '+vclass(v),text:v});
+const ipchip = ip => { if(!ip) return null; const r = IPS[ip]; return el('span',{class:'chip ip'+(r&&r.flags.length?' flag':''),title:r&&r.flags.length?r.flags.join('; '):'',text:ip}); };
+const IPS = Object.fromEntries(D.ips.map(r=>[r.ip,r]));
+function pretty(v){ return typeof v==='string'? v : JSON.stringify(v,null,2); }
+function copyBtn(text){ return el('button',{class:'copy',onclick:e=>{ const b=e.currentTarget;
+  const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,()=>fallback())}else fallback();
+  function fallback(){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{document.execCommand('copy');done()}catch(_){}t.remove()} }},'Copy'); }
+
+// header
+document.getElementById('title').textContent = M.case || 'M365 BEC triage report';
+const sub = document.getElementById('sub');
+const range = M.data_range || [];
+const C0 = M.counts, TOTAL = C0.audit + C0.directory + C0.signins + C0.mail;
+const IND = D.findings.filter(f=>f.kind==='indicator'), POS = D.findings.filter(f=>f.kind==='posture');
+const when = t => t ? fmt(t) : 'at collection';
+[ 'Generated '+fmt(M.generated)+' UTC',
+  range.length? 'Data '+fmt(range[0]).slice(0,10)+' → '+fmt(range[1]).slice(0,10) : '',
+  TOTAL.toLocaleString()+' records',
+  M.tool+' '+M.version ].filter(Boolean).forEach(s=>sub.append(el('span',null,s)));
+document.getElementById('foot').textContent = M.tool+' '+M.version+' · home countries '+M.home_countries.join(', ')+
+  ' · tenant domains '+(M.tenant_domains.join(', ')||'(none)')+' · correlation window '+M.window_hours+' h · run time '+M.runtime_s+' s';
+
+// tabs
+const TABS = [['overview','Overview'],['findings','Findings',IND.length],['users','Accounts',D.users.length],['posture','Posture',POS.length],
+  ['timeline','Timeline',D.timeline.length],['ips','IP addresses',D.ips.length],['coverage','Coverage']];
+const nav = document.getElementById('nav');
+function show(id){ for (const [t] of TABS){ document.getElementById('t-'+t).classList.toggle('on',t===id);
+  nav.querySelector('[data-t="'+t+'"]').setAttribute('aria-selected', t===id); }
+  try{ history.replaceState(null,'','#'+id) }catch(_){}
+  window.scrollTo(0,0); }
+for (const [t,label,n] of TABS) nav.append(el('button',{role:'tab','data-t':t,onclick:()=>show(t)},label, n!==undefined? el('span',{class:'n',text:n.toLocaleString()}):null));
+
+// overview
+(function(){
+  const s = document.getElementById('t-overview'), c = M.counts;
+  const k = (v,l,alert)=>el('div',{class:'kpi'+(alert&&v?' alert':'')},el('div',{class:'v',text:v.toLocaleString()}),el('div',{class:'l',text:l}));
+  s.append(el('div',{class:'kpis'}, k(c.likely,'likely compromised accounts',1), k(c.suspicious,'suspicious accounts'),
+    k(c.severity.critical+c.severity.high,'critical + high findings',1), k(c.flagged_ips,'flagged IP addresses'),
+    k(c.posture,'posture issues'), k(TOTAL,'records analysed')));
+  s.append(el('h2',null,'Accounts with indicators'));
+  if (!D.users.length){ s.append(el('div',{class:'card empty'},'No account-level indicators.')); }
+  else {
+    const tb = el('tbody');
+    for (const u of D.users){
+      const r = el('tr',{class:'clickable',onclick:()=>{show('users');const t=document.getElementById('u-'+u.user);if(t)t.scrollIntoView();}},
+        el('td',{class:'mono'},u.user),
+        el('td',null,verdict(u.verdict)),
+        el('td',{class:'mono'},String(u.score), el('span',{class:'bar'},el('i',{style:'width:'+u.score+'%'}))),
+        el('td',{class:'mono muted'}, u.first? fmt(u.first).slice(0,16)+' → '+fmt(u.last).slice(0,16) : '—'),
+        el('td',null,u.top));
+      tb.append(r);
+    }
+    s.append(el('div',{class:'card tscroll'},el('table',null,el('thead',null,el('tr',null,
+      el('th',null,'Account'),el('th',null,'Verdict'),el('th',null,'Score'),el('th',null,'Suspicious window (UTC)'),el('th',null,'Strongest indicator'))),tb)));
+  }
+  const top = IND.filter(f=>f.severity==='critical'||f.severity==='high');
+  s.append(el('h2',null,'Critical and high findings, in order'));
+  if(!top.length) s.append(el('div',{class:'card empty'},'None.'));
+  else { const tb=el('tbody'); for(const f of top) tb.append(el('tr',{class:'clickable',onclick:()=>openFinding(f.id)},
+      el('td',{class:'mono muted'},when(f.ts).slice(0,16)),el('td',null,sev(f.severity)),el('td',null,f.title),el('td',{class:'mono'},f.user||(f.rule==='MBX-TRANSPORT'?'tenant-wide':'(multiple)'))));
+    s.append(el('div',{class:'card tscroll'},el('table',null,el('thead',null,el('tr',null,el('th',null,'Time (UTC)'),el('th',null,'Severity'),el('th',null,'Finding'),el('th',null,'Account'))),tb))); }
+  if (D.coverage.notes.length){ s.append(el('h2',null,'Before you rely on this'));
+    for (const n of D.coverage.notes) s.append(el('div',{class:'note'},n)); }
+})();
+
+// findings
+const fstate = {sev:new Set(SEV), user:'', rule:'', q:''};
+function findingCard(f){
+  const d = el('details');
+  d.append(el('summary',null,'Details and evidence'));
+  if (f.reasons.length) d.append(el('ul',{class:'reasons'}, f.reasons.map(r=>el('li',null,r))));
+  const kv = el('dl',{class:'kv'});
+  kv.append(el('dt',null,'Rule'),el('dd',null,f.rule+' — '+f.rule_name));
+  if (f.mitre) kv.append(el('dt',null,'ATT&CK'),el('dd',{class:'mono'},f.mitre));
+  for (const [k,v] of Object.entries(f.evidence||{})){
+    kv.append(el('dt',null,k), el('dd',null, (typeof v==='object'&&v!==null)? el('pre',null,pretty(v)) : String(v)));
+  }
+  d.append(kv);
+  if (f.eids.length) d.append(el('button',{class:'toggle',onclick:()=>{tstate.q=f.id;tstate.user='';tstate.flag=false;syncTimeline();show('timeline');}},'Show '+f.eids.length+' event(s) in timeline'));
+  if (f.raw) d.append(el('pre',null,JSON.stringify(f.raw,null,2)));
+  return el('div',{class:'finding '+f.severity,id:'f-'+f.id},
+    el('div',{class:'fhead'}, sev(f.severity), el('span',{class:'t',text:f.title}), el('span',{class:'mono faint',text:f.id})),
+    el('div',{class:'fmeta'}, el('span',{class:'mono'},when(f.ts)), el('span',null,f.user||(f.kind==='posture'||f.rule==='MBX-TRANSPORT'?'tenant-wide':'(multiple accounts)')), f.ip? el('span',null,ipchip(f.ip)):null, el('span',{class:'mono'},f.rule)),
+    el('p',{class:'fsum'},f.summary), d);
+}
+(function(){
+  const s = document.getElementById('t-findings');
+  const bar = el('div',{class:'filters'});
+  for (const v of SEV){ const b = el('button',{class:'toggle on '+v,onclick:()=>{fstate.sev.has(v)?fstate.sev.delete(v):fstate.sev.add(v); b.classList.toggle('on'); draw();}},
+    v+' '+IND.filter(f=>f.severity===v).length); bar.append(b); }
+  const us = el('select',{onchange:e=>{fstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'),
+    [...new Set(IND.map(f=>f.user).filter(Boolean))].sort().map(u=>el('option',{value:u},u)));
+  const rs = el('select',{onchange:e=>{fstate.rule=e.target.value;draw()}}, el('option',{value:''},'All rules'),
+    [...new Set(IND.map(f=>f.rule))].sort().map(r=>el('option',{value:r},r)));
+  const q = el('input',{type:'search',placeholder:'Search findings…',oninput:e=>{fstate.q=e.target.value.toLowerCase();draw()}});
+  bar.append(us,rs,q); s.append(bar);
+  const list = el('div'); s.append(list);
+  function draw(){
+    list.replaceChildren();
+    const fs = IND.filter(f=>fstate.sev.has(f.severity)&&(!fstate.user||f.user===fstate.user)&&(!fstate.rule||f.rule===fstate.rule)&&
+      (!fstate.q||JSON.stringify([f.title,f.summary,f.user,f.ip,f.id,f.reasons,f.evidence]).toLowerCase().includes(fstate.q)));
+    if(!fs.length){ list.append(el('div',{class:'card empty'},'No findings match.')); return; }
+    fs.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)||(a.ts||'~').localeCompare(b.ts||'~')).forEach(f=>list.append(findingCard(f)));
+  }
+  draw();
+  window.__drawFindings = draw;
+})();
+function openFinding(id){ if (FBY[id] && FBY[id].kind==='posture'){ show('posture'); const p=document.getElementById('f-'+id); if(p){p.scrollIntoView({block:'center'}); p.querySelector('details').open=true;} return; }
+  fstate.sev=new Set(SEV); fstate.user='';fstate.rule='';fstate.q='';
+  document.querySelectorAll('#t-findings .toggle').forEach(b=>b.classList.add('on'));
+  document.querySelectorAll('#t-findings select').forEach(s=>s.value=''); document.querySelector('#t-findings input').value='';
+  window.__drawFindings(); show('findings'); const c=document.getElementById('f-'+id);
+  if(c){ c.scrollIntoView({block:'center'}); c.querySelector('details').open=true; } }
+
+// accounts
+(function(){
+  const s = document.getElementById('t-users');
+  if(!D.users.length){ s.append(el('div',{class:'card empty'},'No account-level indicators.')); return; }
+  for (const u of D.users){
+    const acts = el('div');
+    if(!u.actions.length) acts.append(el('p',{class:'muted'},'No specific actions suggested.'));
+    for (const a of u.actions){
+      acts.append(el('div',{class:'act'}, el('b',null,a.title), el('p',null,a.text),
+        a.cmd? el('div',{class:'cmd'}, el('pre',null,a.cmd), copyBtn(a.cmd)) : null));
+    }
+    const fl = el('div',{class:'flist'});
+    for (const id of u.findings){ const f = FBY[id];
+      fl.append(el('div',null, sev(f.severity), el('span',{class:'mono faint'},f.ts? fmt(f.ts).slice(5,16) : 'snapshot'), el('a',{onclick:()=>openFinding(id)},f.title))); }
+    const prof = el('dl',{class:'kv'});
+    for (const [k,v] of Object.entries(u.profile)) prof.append(el('dt',null,k), el('dd',{class:'mono'}, Array.isArray(v)? v.join(', ')||'—' : (typeof v==='object'? Object.entries(v).map(([a,b])=>a+' '+b).join(', ')||'—' : String(v))));
+    s.append(el('div',{class:'ucard',id:'u-'+u.user},
+      el('div',{class:'uhead'}, el('span',{class:'n'},u.user), verdict(u.verdict),
+        u.privileged.length? el('span',{class:'verdict v-likely',title:u.privileged.join(', ')},'Privileged') : null,
+        el('span',{class:'mono muted'},'score '+u.score+'/100'),
+        el('button',{class:'toggle',onclick:()=>{tstate.user=u.user;tstate.q='';tstate.flag=true;syncTimeline();show('timeline');}},'Flagged timeline')),
+      u.first? el('div',{class:'fmeta'}, el('span',null,'Suspicious activity '+fmt(u.first)+' → '+fmt(u.last)+' UTC')) : null,
+      (u.privileged.length||u.context.length)? el('ul',{class:'reasons ctx'}, u.privileged.length? el('li',null,'Holds '+u.privileged.join(', ')+'.') : null, u.context.map(c=>el('li',null,c))) : null,
+      el('div',{class:'cols'},
+        el('div',null, el('h3',null,'Suggested response'), acts),
+        el('div',null, el('h3',null,'Findings'), fl, el('h3',{style:'margin-top:16px'},'Sign-in profile'), prof))));
+  }
+})();
+
+// posture
+(function(){
+  const s = document.getElementById('t-posture');
+  s.append(el('p',{class:'muted',style:'margin-top:0'},'Tenant configuration that let the attack work or would hide the next one. These are not scored against any account.'));
+  if(!POS.length){ s.append(el('div',{class:'card empty'},'No posture issues found in the loaded snapshots.')); return; }
+  POS.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)).forEach(f=>s.append(findingCard(f)));
+})();
+
+// timeline
+const tstate = {user:'',src:'',flag:false,q:''};
+let syncTimeline = ()=>{};
+(function(){
+  const s = document.getElementById('t-timeline');
+  const bar = el('div',{class:'filters'});
+  const users = [...new Set(D.timeline.map(r=>r[2]).filter(Boolean))].sort();
+  const us = el('select',{onchange:e=>{tstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'), users.map(u=>el('option',{value:u},u)));
+  const ss = el('select',{onchange:e=>{tstate.src=e.target.value;draw()}}, el('option',{value:''},'All sources'), el('option',{value:'Audit'},'Mailbox / file audit'), el('option',{value:'Directory'},'Directory changes'), el('option',{value:'Sign-in'},'Sign-ins'), el('option',{value:'Mail'},'Message trace'));
+  const fc = el('input',{type:'checkbox',onchange:e=>{tstate.flag=e.target.checked;draw()}});
+  const q = el('input',{type:'search',placeholder:'Filter: IP, operation, finding ID, text…',oninput:e=>{tstate.q=e.target.value.toLowerCase();draw()}});
+  bar.append(us,ss,el('label',{class:'chk'},fc,'Flagged only'),q); s.append(bar);
+  const info = el('div',{class:'muted',style:'font-size:12px;margin:-4px 0 8px'});
+  const tb = el('tbody');
+  s.append(info, el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Time (UTC)'),el('th',null,'Source'),
+    el('th',null,'Account'),el('th',null,'Operation'),el('th',null,'IP'),el('th',null,'CC'),el('th',null,'Detail'),el('th',null,'Findings'))), tb)));
+  const LIMIT = 1500;
+  function draw(){
+    const rows = D.timeline.filter(r=>(!tstate.user||r[2]===tstate.user)&&(!tstate.src||r[1]===tstate.src)&&(!tstate.flag||r[7])&&
+      (!tstate.q||(r.slice(0,7).join(' ')+' '+r[8].join(' ')).toLowerCase().includes(tstate.q)));
+    tb.replaceChildren();
+    for (const r of rows.slice(0,LIMIT)){
+      tb.append(el('tr',{class:r[7]?'flag':''}, el('td',{class:'mono nw'},fmt(r[0])), el('td',{class:'muted nw'},r[1]),
+        el('td',{class:'mono'},r[2]), el('td',{class:'nw'},r[3]), el('td',null,ipchip(r[4])), el('td',{class:'mono'},r[5]),
+        el('td',{class:'det'},r[6]),
+        el('td',null, r[8].map(id=>el('a',{class:'chip',href:'#',onclick:e=>{e.preventDefault();openFinding(id)}},id)))));
+    }
+    info.textContent = rows.length.toLocaleString()+' event(s)'+(rows.length>LIMIT?' — showing the first '+LIMIT+'; narrow the filter or use timeline.csv':'');
+  }
+  syncTimeline = ()=>{ us.value=tstate.user; ss.value=tstate.src; fc.checked=tstate.flag; q.value=tstate.q; draw(); };
+  draw();
+})();
+
+// IPs
+(function(){
+  const s = document.getElementById('t-ips');
+  const tb = el('tbody');
+  for (const r of D.ips){
+    tb.append(el('tr',{class:r.flags.length?'flag':''}, el('td',{class:'mono'},r.ip+(r.ioc?' (IOC)':'')),
+      el('td',null, r.flags.length? r.flags.map(f=>el('span',{class:'chip flag'},f)) : el('span',{class:'faint'},'—')),
+      el('td',null,[r.city,r.country].filter(Boolean).join(', ')),
+      el('td',{class:'mono'}, r.asn? 'AS'+r.asn+(r.provider?' '+r.provider:'') : ''),
+      el('td',{class:'mono',style:'max-width:260px;word-break:break-all'}, r.users.slice(0,6).join(', ')+(r.users.length>6?' +'+(r.users.length-6):'')),
+      el('td',{class:'mono'},String(r.ok)), el('td',{class:'mono'},String(r.fail)), el('td',{class:'mono'},String(r.ual)),
+      el('td',{class:'mono muted',style:'white-space:nowrap'},fmt(r.first).slice(0,16)+' → '+fmt(r.last).slice(0,16)),
+      el('td',null, el('button',{class:'toggle',onclick:()=>{tstate.user='';tstate.flag=false;tstate.q=r.ip;syncTimeline();show('timeline');}},'Events'))));
+  }
+  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'IP'),el('th',null,'Why flagged'),
+    el('th',null,'Location'),el('th',null,'Network'),el('th',null,'Accounts'),el('th',null,'Sign-in OK'),el('th',null,'Failed'),el('th',null,'Audit events'),el('th',null,'Seen (UTC)'),el('th',null,''))), tb)));
+})();
+
+// coverage
+(function(){
+  const s = document.getElementById('t-coverage'), C = D.coverage;
+  s.append(el('h2',null,'What the data can and cannot show'));
+  if (!C.notes.length) s.append(el('p',{class:'muted'},'No coverage gaps detected.'));
+  for (const n of C.notes) s.append(el('div',{class:'note'},n));
+  for (const w of C.warnings) s.append(el('div',{class:'note'},'Input warning: '+w));
+  s.append(el('h2',null,'Sources'));
+  s.append(el('div',{class:'card',style:'padding:12px'}, C.sources.map(x=>el('span',{class:'chip',style:x.records?'':'opacity:.55'}, x.source+' '+x.records.toLocaleString()))));
+  s.append(el('h2',null,'Input files'));
+  const ti = el('tbody');
+  for (const f of C.inputs) ti.append(el('tr',null, el('td',{class:'mono'},f.file), el('td',null,f.kind),
+    el('td',{class:'mono'},f.records.toLocaleString()), el('td',{class:'mono'},String(f.errors)), el('td',{class:'mono',style:'word-break:break-all'},f.sha256)));
+  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'File'),el('th',null,'Detected as'),
+    el('th',null,'Records'),el('th',null,'Parse errors'),el('th',null,'SHA-256'))), ti)));
+  s.append(el('h2',null,'Detections'));
+  const tr = el('tbody');
+  for (const r of C.rules) tr.append(el('tr',null, el('td',{class:'mono'},r.rule), el('td',null,r.name), el('td',{class:'mono muted'},r.mitre),
+    el('td',{class:r.status==='ran'?'ok':'skip'}, r.status+(r.note?' — '+r.note:'')), el('td',{class:'mono'},String(r.hits))));
+  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Rule'),el('th',null,'Detects'),
+    el('th',null,'ATT&CK'),el('th',null,'Status'),el('th',null,'Hits'))), tr)));
+  s.append(el('h2',null,'Audit operations present (top 40)'));
+  s.append(el('div',{class:'card',style:'padding:12px'}, C.operations.map(([o,n])=>el('span',{class:'chip'},o+' '+n.toLocaleString()))));
+})();
+
+// theme
+const root = document.documentElement;
+try{ const t = localStorage.getItem('bec-theme'); if(t) root.dataset.theme=t; }catch(_){}
+document.getElementById('theme').onclick = ()=>{ const dark = root.dataset.theme? root.dataset.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark? 'light':'dark'; try{ localStorage.setItem('bec-theme', root.dataset.theme) }catch(_){} };
+
+const start = (location.hash||'').slice(1);
+show(TABS.some(t=>t[0]===start)? start : 'overview');
+})();
+</script>
+</body>
+</html>

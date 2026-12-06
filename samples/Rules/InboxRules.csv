@@ -1,0 +1,9 @@
+﻿"UserName","RuleName","Enabled","Priority","RuleIdentity","StopProcessingRules","CopyToFolder","MoveToFolder","RedirectTo","ForwardTo","ForwardAsAttachmentTo","ApplyCategory","MarkImportance","MarkAsRead","DeleteMessage","SoftDeleteMessage","From","SubjectContainsWords","SubjectOrBodyContainsWords","BodyContainsWords","HasAttachment","Description","InError","ErrorType"
+"dana.whitfield@harborline.example","..","True","1","1046006066369787832","False","","","","","","","","True","True","False","billing@coastalfreight.example","","","","False","If the message:
+	is received from 'billing@coastalfreight.example'
+Take the following actions:
+	delete the message
+	mark the message as read","False",""
+"jon.okafor@harborline.example","Newsletters","True","1","489567378079522589","False","","Newsletters","","","","","","False","False","False","news@industryweekly.example","","","","False","","False",""
+"priya.nair@harborline.example","Travel confirmations","True","1","1035737707371575427","False","","Archive","","","","","","False","False","False","noreply@travelportal.example","","","","False","","False",""
+"ap-shared@harborline.example","Sync","True","1","579993533066195828","True","","","","""ap.harborline"" [SMTP:ap.harborline.sync@freemail.example]","","","","True","False","False","","","invoice, payment, remittance","","False","","False",""

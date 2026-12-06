@@ -17,6 +17,8 @@ Scenario, Nov 2026 (all times UTC):
   * Priya Nair travels to Toronto (benign) and makes an Archive rule (benign).
   * Jon Okafor and the IT admin do ordinary things that should stay quiet.
 
+Writes the files in Microsoft-Extractor-Suite's folder layout and formats (see docs/input-formats.md).
+
 Run:  python3 make_samples.py      (writes next to this file)
 """
 import csv
@@ -406,18 +408,310 @@ for i in range(4):
     signin(t + dt.timedelta(minutes=6 * i), "svc.scanner", "spray", app="Office 365 Exchange Online",
            client="Authenticated SMTP", ua="BAV2ROPC", device=False, os="", browser="", ca="notApplied")
 
+# ---------------------------------------------------------- message trace
+MT = []
+CONTACTS_EXT = ["ap@coastalfreight.example", "billing@coastalfreight.example", "accounts@lakeshoremetals.example",
+                "remit@prairieparts.example", "ar@northgatepackaging.example", "finance@tristatefuel.example"]
+CONTACTS_INT = [upn(u) for u in ("marcus.reyes", "priya.nair", "jon.okafor", "it.admin")]
+
+
+def mt(ts, sender, rcpt, subject, status="Delivered", from_ip="", size=None):
+    MT.append({"Received": ts.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), "SenderAddress": sender,
+               "RecipientAddress": rcpt, "Subject": subject, "Status": status, "ToIP": "", "FromIP": from_ip,
+               "Size": size or R.randint(18000, 90000), "MessageId": f"<{uid()}@{TENANT}>",
+               "MessageTraceId": uid()})
+
+
+for d in range(24):
+    day = start + dt.timedelta(days=d)
+    if day.weekday() >= 5:
+        continue
+    for _ in range(R.randint(3, 7)):
+        ts = T(f"{day}T13:30:00") + dt.timedelta(minutes=R.uniform(0, 480))
+        if R.random() < 0.5:
+            mt(ts, upn(D), R.choice(CONTACTS_EXT + CONTACTS_INT), R.choice(SUBJECTS))
+        else:
+            mt(ts, R.choice(CONTACTS_EXT + CONTACTS_INT), upn(D), R.choice(SUBJECTS))
+# attacker mass-mails a OneDrive lure from Dana's mailbox
+lure_ext = [f"{n}@{dom}" for n in ("ap", "billing", "accounts", "finance", "ar") for dom in
+            ("coastalfreight.example", "lakeshoremetals.example", "prairieparts.example", "northgatepackaging.example",
+             "tristatefuel.example", "rivertonsupply.example", "bluelinecartage.example", "summitpallet.example")]
+lure_int = [upn(u) for u in ("marcus.reyes", "priya.nair", "jon.okafor", "it.admin")] + \
+           [f"{n}@{TENANT}" for n in ("ap-shared", "shipping", "dispatch", "hr", "payroll", "sales", "frontdesk",
+                                       "warehouse", "receiving", "claims", "safety", "fleet", "purchasing",
+                                       "controller", "treasury", "credit", "collections", "it", "facilities", "ops")]
+t0 = T("2026-11-18T15:31:00")
+for i, r in enumerate(lure_ext + lure_int):
+    mt(t0 + dt.timedelta(seconds=8 * i), upn(D), r, "Harborline - Remittance Update (Shared document)",
+       status="Delivered" if R.random() > 0.05 else "Failed")
+for i, s_ in enumerate(subjects):
+    for r in R.sample(CONTACTS_EXT, 2):
+        mt(T("2026-11-19T14:10:00") + dt.timedelta(minutes=4 * i, seconds=R.uniform(0, 50)), upn(D), r, s_)
+mt(T("2026-11-20T15:02:11"), "billing@coastalfreight.example", upn(D), "RE: Updated banking information for December payments")
+MT.sort(key=lambda r: r["Received"])
+
+# ------------------------------------------------- Entra directory audit (Graph)
+DIR = []
+
+
+def daudit(ts, activity, category, actor, target_type, target_name, target_upn=None, ip=None, props=(), details=(),
+           service="Core Directory", op="Update", target_id=None):
+    DIR.append({
+        "id": f"Directory_{uid()}", "category": category, "correlationId": uid(), "result": "success",
+        "resultReason": "", "activityDisplayName": activity,
+        "activityDateTime": ts.strftime("%Y-%m-%dT%H:%M:%S.%fZ")[:-4] + "Z", "loggedByService": service,
+        "operationType": op,
+        "initiatedBy": {"app": None, "user": {"id": USERS.get(actor.split("@")[0], {}).get("id", uid()),
+                                              "displayName": None, "userPrincipalName": upn(actor),
+                                              "ipAddress": ip or "", "userType": None}},
+        "targetResources": [{"id": target_id or uid(), "displayName": target_name, "type": target_type,
+                             "userPrincipalName": target_upn, "groupType": None,
+                             "modifiedProperties": [{"displayName": k, "oldValue": None, "newValue": json.dumps(v)}
+                                                    for k, v in props]}],
+        "additionalDetails": [{"key": k, "value": v} for k, v in details],
+    })
+
+
+daudit(T("2026-11-03T15:20:44"), "Update conditional access policy", "Policy", "it.admin", "Policy",
+       "Block legacy authentication", ip=LOC["office"]["ip"], service="Conditional Access",
+       props=[("ConditionalAccessPolicy", '{"state":"enabledForReportingButNotEnforced"}')])
+daudit(T("2026-11-10T14:05:12"), "Add user", "UserManagement", "it.admin", "User", "Temp Contractor",
+       target_upn=f"temp.contractor@{TENANT}", ip=LOC["office"]["ip"], op="Add")
+daudit(T("2026-11-18T14:31:05"), "Consent to application", "ApplicationManagement", D, "ServicePrincipal",
+       "PERFECTDATA SOFTWARE", ip=RIP, op="Assign", target_id=sp_id,
+       props=[("ConsentContext.IsAdminConsent", "False"), ("ConsentContext.OnBehalfOfAll", "False"),
+              ("ConsentAction.Permissions", f"[] => [[Id: {uid()}, ClientId: {sp_id}, ConsentType: Principal, "
+                                            f"Scope:  Mail.ReadWrite EWS.AccessAsUser.All offline_access User.Read, ]]; ")],
+       details=[("User-Agent", UA_CHROME_LINUX)])
+daudit(T("2026-11-18T15:05:29"), "User registered security info", "UserManagement", D, "User", "Dana Whitfield",
+       target_upn=upn(D), ip=RIP, service="Authentication Methods", op="Add",
+       details=[("Method", "Authenticator App with Notification and Code")])
+daudit(T("2026-11-19T21:15:40"), "Reset user password", "UserManagement", "it.admin", "User", "Dana Whitfield",
+       target_upn=upn(D), ip=LOC["office"]["ip"], service="Self-service Password Management")
+daudit(T("2026-11-21T14:02:10"), "Reset user password", "UserManagement", "it.admin", "User", "Marcus Reyes",
+       target_upn=upn(M), ip=LOC["office"]["ip"], service="Self-service Password Management")
+DIR.sort(key=lambda r: r["activityDateTime"])
+
+# --------------------------------------------------- snapshots (collected Nov 24)
+SNAP = {}
+rule_cols = ["UserName", "RuleName", "Enabled", "Priority", "RuleIdentity", "StopProcessingRules", "CopyToFolder",
+             "MoveToFolder", "RedirectTo", "ForwardTo", "ForwardAsAttachmentTo", "ApplyCategory", "MarkImportance",
+             "MarkAsRead", "DeleteMessage", "SoftDeleteMessage", "From", "SubjectContainsWords",
+             "SubjectOrBodyContainsWords", "BodyContainsWords", "HasAttachment", "Description", "InError", "ErrorType"]
+
+
+def rule_row(**kw):
+    row = {c: "" for c in rule_cols}
+    row.update({"Enabled": "True", "StopProcessingRules": "False", "MarkAsRead": "False", "DeleteMessage": "False",
+                "SoftDeleteMessage": "False", "HasAttachment": "False", "InError": "False",
+                "RuleIdentity": str(R.getrandbits(60)), "Priority": "1"})
+    row.update(kw)
+    return row
+
+
+SNAP["Rules/InboxRules.csv"] = [
+    rule_row(UserName=upn(D), RuleName="..", DeleteMessage="True", MarkAsRead="True",
+             From="billing@coastalfreight.example",
+             Description="If the message:\r\n\tis received from 'billing@coastalfreight.example'\r\nTake the following actions:\r\n\tdelete the message\r\n\tmark the message as read"),
+    rule_row(UserName="jon.okafor@" + TENANT, RuleName="Newsletters", MoveToFolder="Newsletters",
+             From="news@industryweekly.example"),
+    rule_row(UserName="priya.nair@" + TENANT, RuleName="Travel confirmations", MoveToFolder="Archive",
+             From="noreply@travelportal.example"),
+    # pre-dates the audit window: only the snapshot shows it
+    rule_row(UserName="ap-shared@" + TENANT, RuleName="Sync", ForwardTo='"ap.harborline" [SMTP:ap.harborline.sync@freemail.example]',
+             StopProcessingRules="True", MarkAsRead="True", SubjectOrBodyContainsWords="invoice, payment, remittance"),
+]
+SNAP["Rules/TransportRules.csv"] = [
+    {"Name": "External sender disclaimer", "Description": "If the message:\r\n\tIs received from 'Outside the organization'\r\nTake the following actions:\r\n\tPrepend the subject of the message with '[EXTERNAL] '",
+     "CreatedBy": "Harborline IT Admin", "WhenChanged": "2026-03-02T15:11:09Z", "State": "Enabled", "Priority": "0", "Mode": "Enforce"},
+    {"Name": "Vendor portal allow", "Description": "If the message:\r\n\tIncludes these words in the sender's address: 'rivertonsupply.example'\r\nTake the following actions:\r\n\tSet the spam confidence level (SCL) to '-1'",
+     "CreatedBy": "Harborline IT Admin", "WhenChanged": "2026-06-14T18:40:00Z", "State": "Enabled", "Priority": "1", "Mode": "Enforce"},
+]
+oauth_cols = ["PermissionType", "AppId", "ClientObjectId", "AppDisplayName", "ResourceObjectId", "ResourceDisplayName",
+              "Permission", "ConsentType", "PrincipalObjectId", "PrincipalDisplayName", "Homepage", "PublisherName",
+              "ReplyUrls", "ExpiryTime", "CreatedDateTime", "AppOwnerOrganizationId", "ApplicationStatus"]
+oauth = []
+for scope in ("Mail.ReadWrite", "EWS.AccessAsUser.All", "offline_access", "User.Read"):
+    oauth.append(dict(zip(oauth_cols, ["Delegated", APPS["PERFECTDATA SOFTWARE"], sp_id, "PERFECTDATA SOFTWARE", uid(),
+                                       "Office 365 Exchange Online" if "EWS" in scope else "Microsoft Graph", scope,
+                                       "Principal", USERS[D]["id"], "Dana Whitfield", "", "", "https://localhost/",
+                                       "", "2026-11-18T14:31:05Z", uid(), "Enabled"])))
+zoom_sp = uid()
+for who in ("Marcus Reyes", "Priya Nair", "Jon Okafor"):
+    oauth.append(dict(zip(oauth_cols, ["Delegated", uid(), zoom_sp, "Zoom", uid(), "Microsoft Graph", "User.Read",
+                                       "Principal", uid(), who, "https://zoom.example", "Zoom Video Communications",
+                                       "https://zoom.example/auth", "", "2025-02-11T16:00:00Z", uid(), "Enabled"])))
+oauth.append(dict(zip(oauth_cols, ["Application", uid(), uid(), "Harborline Mail Archiver", uid(),
+                                   "Office 365 Exchange Online", "full_access_as_app", "AllPrincipals", "", "", "",
+                                   "", "", "", "2024-08-01T12:00:00Z", uid(), "Enabled"])))
+SNAP["EntraID/OAuthPermissions/OAuthPermissions.csv"] = oauth
+mfa_cols = ["user", "MFAstatus", "email", "fido2", "app", "password", "phone", "softwareoath", "hellobusiness",
+            "temporaryAccessPass", "certificateBasedAuthConfiguration", "qrcodepin"]
+SNAP["EntraID/MFA/MFA-AuthenticationMethods.csv"] = [
+    dict(zip(mfa_cols, [upn(u), st, "False", "False", app, "True", ph, "False", "False", "False", "False", "False"]))
+    for u, st, app, ph in [("dana.whitfield", "Enabled", "True", "False"), ("marcus.reyes", "Enabled", "True", "True"),
+                           ("priya.nair", "Enabled", "True", "False"), ("jon.okafor", "Enabled", "True", "False"),
+                           ("it.admin", "Enabled", "True", "True"), ("svc.scanner", "Disabled", "False", "False"),
+                           ("temp.contractor", "Disabled", "False", "False")]]
+SNAP["EntraID/IdentityProtection/RiskyUsers.csv"] = [
+    {"Id": USERS[D]["id"], "IsDeleted": "False", "IsProcessing": "False", "RiskDetail": "none",
+     "RiskLastUpdatedDateTime": "2026-11-18T14:25:00Z", "RiskLevel": "high", "RiskState": "atRisk",
+     "UserDisplayName": "Dana Whitfield", "UserPrincipalName": upn(D), "AdditionalProperties": "{}"},
+    {"Id": USERS["svc.scanner"]["id"], "IsDeleted": "False", "IsProcessing": "False", "RiskDetail": "none",
+     "RiskLastUpdatedDateTime": "2026-11-22T09:00:00Z", "RiskLevel": "medium", "RiskState": "atRisk",
+     "UserDisplayName": "Scanner Service", "UserPrincipalName": upn("svc.scanner"), "AdditionalProperties": "{}"},
+]
+rd_cols = ["Activity", "ActivityDateTime", "AdditionalInfo", "CorrelationId", "DetectedDateTime", "IPAddress", "Id",
+           "LastUpdatedDateTime", "City", "CountryOrRegion", "State", "RequestId", "RiskDetail", "RiskEventType",
+           "RiskLevel", "RiskState", "DetectionTimingType", "Source", "TokenIssuerType", "UserDisplayName", "UserId",
+           "UserPrincipalName", "AdditionalProperties"]
+SNAP["EntraID/IdentityProtection/RiskyDetections.csv"] = [
+    dict(zip(rd_cols, ["signin", "2026-11-18T14:02:11Z", "", uid(), "2026-11-18T14:02:40Z", LOC["aitm_proxy"]["ip"], uid(),
+                       "2026-11-18T14:02:40Z", "Amsterdam", "NL", "North Holland", uid(), "none", "unfamiliarFeatures",
+                       "medium", "atRisk", "realtime", "IdentityProtection", "AzureAD", "Dana Whitfield",
+                       USERS[D]["id"], upn(D), "{}"])),
+    dict(zip(rd_cols, ["signin", "2026-11-18T14:19:40Z", "", uid(), "2026-11-18T14:25:00Z", RIP, uid(),
+                       "2026-11-18T14:25:00Z", "Lagos", "NG", "Lagos", uid(), "none", "anomalousToken", "high",
+                       "atRisk", "offline", "IdentityProtection", "AzureAD", "Dana Whitfield", USERS[D]["id"],
+                       upn(D), "{}"])),
+    dict(zip(rd_cols, ["signin", "2026-11-22T06:16:15Z", "", uid(), "2026-11-22T09:00:00Z", LOC["spray"]["ip"], uid(),
+                       "2026-11-22T09:00:00Z", "Roubaix", "FR", "Hauts-de-France", uid(), "none", "passwordSpray",
+                       "medium", "atRisk", "offline", "IdentityProtection", "AzureAD", "Scanner Service",
+                       USERS["svc.scanner"]["id"], upn("svc.scanner"), "{}"])),
+]
+ca_cols = ["DisplayName", "Id", "State", "CreatedDateTime", "ModifiedDateTime", "Description", "IncludeUsers",
+           "ExcludeUsers", "IncludeGroups", "ExcludeGroups", "IncludeRoles", "ExcludeRoles", "IncludeApplications",
+           "ExcludeApplications", "ClientAppTypes", "IncludePlatforms", "ExcludePlatforms", "IncludeLocations",
+           "ExcludeLocations", "UserRiskLevels", "UserActions", "SignInRiskLevels", "ServicePrincipalRiskLevels",
+           "IncludeDeviceStates", "ExcludeDeviceStates", "DeviceFilter"]
+blank = {c: "" for c in ca_cols}
+SNAP["EntraID/ConditionalAccess/ConditionalAccessPolicy.csv"] = [
+    {**blank, "DisplayName": "Require MFA for all users", "Id": uid(), "State": "enabled",
+     "CreatedDateTime": "2025-01-10T12:00:00Z", "ModifiedDateTime": "2026-02-01T12:00:00Z", "IncludeUsers": "All",
+     "ExcludeUsers": f"{USERS['svc.scanner']['id']} (Scanner Service)", "IncludeApplications": "All",
+     "ClientAppTypes": "browser, mobileAppsAndDesktopClients"},
+    {**blank, "DisplayName": "Block legacy authentication", "Id": uid(), "State": "enabledForReportingButNotEnforced",
+     "CreatedDateTime": "2025-01-10T12:00:00Z", "ModifiedDateTime": "2026-11-03T15:20:44Z", "IncludeUsers": "All",
+     "IncludeApplications": "All", "ClientAppTypes": "exchangeActiveSync, other"},
+]
+perm_cols = ["UserPrincipalName", "DisplayName", "RecipientTypeDetails", "FullAccessUsers", "FullAccessPermissions",
+             "SendAsUsers", "SendAsPermissions", "SendOnBehalfUsers", "CalendarUsers", "CalendarPermissions",
+             "InboxUsers", "InboxPermissions", "FullAccessCount", "SendAsCount", "SendOnBehalfCount",
+             "CalendarPermissionCount", "InboxPermissionCount"]
+pb = {c: "" for c in perm_cols}
+SNAP["Mailbox/MailboxPermissions.csv"] = [
+    {**pb, "UserPrincipalName": f"ap-shared@{TENANT}", "DisplayName": "AP Shared", "RecipientTypeDetails": "SharedMailbox",
+     "FullAccessUsers": f"Jon Okafor (jon.okafor@{TENANT}); Dana Whitfield ({upn(D)})",
+     "FullAccessPermissions": f"Jon Okafor (jon.okafor@{TENANT}) - Rights: FullAccess, Deny: False, Inheritance: All | Dana Whitfield ({upn(D)}) - Rights: FullAccess, Deny: False, Inheritance: All",
+     "FullAccessCount": "2", "SendAsCount": "0", "SendOnBehalfCount": "0", "CalendarPermissionCount": "0", "InboxPermissionCount": "0"},
+    {**pb, "UserPrincipalName": upn(M), "DisplayName": "Marcus Reyes", "RecipientTypeDetails": "UserMailbox",
+     "InboxUsers": "Default () - Reviewer", "InboxPermissions": "Default: Reviewer", "FullAccessCount": "0",
+     "SendAsCount": "0", "SendOnBehalfCount": "0", "CalendarPermissionCount": "0", "InboxPermissionCount": "1"},
+]
+as_cols = ["UserPrincipalName", "DisplayName", "RecipientTypeDetails", "AuditEnabled", "AuditBypassEnabled",
+           "DefaultAuditSet", "OwnerAuditActions", "OwnerAuditActionsCount", "DelegateAuditActions",
+           "DelegateAuditActionsCount", "AdminAuditActions", "AdminAuditActionsCount", "EffectiveAuditState"]
+owner_actions = "ApplyRecord, HardDelete, MailItemsAccessed, MailboxLogin, MoveToDeletedItems, Send, SoftDelete, Update, UpdateFolderPermissions, UpdateInboxRules"
+SNAP["Mailbox/MailboxAuditStatus.csv"] = [
+    dict(zip(as_cols, [upn(u), USERS.get(u, {}).get("name", u), "UserMailbox", "True",
+                       "True" if u == "svc.scanner" else "False", "Admin, Delegate, Owner", owner_actions, "10",
+                       "ApplyRecord, Create, HardDelete, MoveToDeletedItems, SendAs, SendOnBehalf, SoftDelete, Update", "8",
+                       "ApplyRecord, Create, HardDelete, MoveToDeletedItems, Send, SendAs, SoftDelete, Update", "8",
+                       "Bypassed" if u == "svc.scanner" else "Enabled"]))
+    for u in ("dana.whitfield", "marcus.reyes", "priya.nair", "jon.okafor", "it.admin", "svc.scanner")]
+user_cols = ["UserPrincipalName", "DisplayName", "Id", "Department", "JobTitle", "AccountEnabled", "CreatedDateTime",
+             "LastPasswordChangeDateTime", "UserType", "OnPremisesSyncEnabled", "Mail", "LastSignInDateTime",
+             "LastNonInteractiveSignInDateTime", "IdentityProvider", "City", "Country", "UsageLocation"]
+pw_changed = {"dana.whitfield": "2026-11-19T21:15:40Z", "marcus.reyes": "2026-11-21T14:02:10Z",
+              "svc.scanner": "2024-03-18T12:00:00Z"}
+dept = {"dana.whitfield": ("Finance", "Accounts Payable Manager"), "marcus.reyes": ("Finance", "Chief Financial Officer"),
+        "priya.nair": ("Sales", "Account Executive"), "jon.okafor": ("Operations", "Dispatcher"),
+        "it.admin": ("IT", "Administrator"), "svc.scanner": ("IT", "Service account")}
+SNAP["EntraID/Users/Users.csv"] = [
+    dict(zip(user_cols, [upn(u), USERS[u]["name"], USERS[u]["id"], dept[u][0], dept[u][1], "True", "2023-05-01T12:00:00Z",
+                         pw_changed.get(u, "2026-06-01T12:00:00Z"), "Member", "False", upn(u), "2026-11-24T14:00:00Z",
+                         "2026-11-24T20:00:00Z", TENANT, "Indianapolis", "United States", "US"]))
+    for u in USERS] + [dict(zip(user_cols, [f"temp.contractor@{TENANT}", "Temp Contractor", uid(), "Operations",
+                                             "Contractor", "True", "2026-11-10T14:05:12Z", "2026-11-10T14:05:12Z",
+                                             "Member", "False", "", "", "", TENANT, "", "", "US"]))]
+SNAP["EntraID/Roles/AdminUsers.csv"] = [
+    {"Role": "Global Administrator", "UserName": f"it.admin@{TENANT}", "UserId": USERS["it.admin"]["id"],
+     "DisplayName": "Harborline IT Admin", "Department": "IT", "JobTitle": "Administrator", "AccountEnabled": "True",
+     "CreatedDateTime": "2023-05-01T12:00:00Z", "LastInteractiveSignIn": "2026-11-24T14:00:00Z",
+     "LastNonInteractiveSignIn": "2026-11-24T20:00:00Z"},
+    {"Role": "Exchange Administrator", "UserName": f"it.admin@{TENANT}", "UserId": USERS["it.admin"]["id"],
+     "DisplayName": "Harborline IT Admin", "Department": "IT", "JobTitle": "Administrator", "AccountEnabled": "True",
+     "CreatedDateTime": "2023-05-01T12:00:00Z", "LastInteractiveSignIn": "2026-11-24T14:00:00Z",
+     "LastNonInteractiveSignIn": "2026-11-24T20:00:00Z"},
+]
+al_cols = ["Id", "Title", "Category", "Severity", "Status", "CreatedDateTime", "EventDateTime", "LastModifiedDateTime",
+           "AssignedTo", "Description", "DetectionSource", "AffectedUser", "AffectedHost", "Provider"]
+SNAP["EntraID/SecurityAlerts/SecurityAlerts.csv"] = [
+    dict(zip(al_cols, [uid(), "Anomalous Token", "InitialAccess", "high", "newAlert", "2026-11-18T14:26:00Z",
+                       "2026-11-18T14:19:40Z", "2026-11-18T14:26:00Z", "", "Token replayed from an unusual location.",
+                       "azureAdIdentityProtection", upn(D), "", "IPC"])),
+    dict(zip(al_cols, [uid(), "Suspicious inbox manipulation rule", "DefenseEvasion", "medium", "newAlert",
+                       "2026-11-18T14:52:00Z", "2026-11-18T14:38:47Z", "2026-11-18T14:52:00Z", "",
+                       "A suspicious inbox rule was created.", "microsoftDefenderForCloudApps", upn(D), "", "MCAS"])),
+]
+dev_cols = ["CreatedDateTime", "DeviceId", "ObjectId", "AccountEnabled", "DeviceOwnership", "DisplayName",
+            "EnrollmentType", "IsCompliant", "IsManaged", "IsRooted", "ManagementType", "DeviceCategory",
+            "OperatingSystem", "OperatingSystemVersion", "Manufacturer", "Model", "LastSignInDateTime"]
+SNAP["EntraID/Devices/Devices.csv"] = [
+    dict(zip(dev_cols, ["2025-03-01T12:00:00Z", USERS[u]["device"], uid(), "True", "Company",
+                        USERS[u]["name"].split(" ")[0].upper() + "-LT", "AzureDomainJoined", "True", "True", "False",
+                        "MDM", "", USERS[u]["os"] or "Windows", "10.0.22631", "Dell", "Latitude 7440",
+                        "2026-11-24T14:00:00Z"]))
+    for u in USERS if USERS[u]["os"]] + [
+    dict(zip(dev_cols, ["2026-11-18T15:12:00Z", uid(), uid(), "True", "Personal", "DESKTOP-7Q2XK1", "", "False",
+                        "False", "False", "", "", "Windows", "10.0.19045", "", "", "2026-11-19T13:40:00Z"]))]
+
 # ------------------------------------------------------------------- write out
 SIGNINS_I.sort(key=lambda r: r["createdDateTime"])
 SIGNINS_N.sort(key=lambda r: r["createdDateTime"])
 UAL.sort(key=lambda r: r["CreationTime"])
+for r in SIGNINS_I:
+    r["signInEventTypes"] = ["interactiveUser"]
+for r in SIGNINS_N:
+    r["signInEventTypes"] = ["nonInteractiveUser"]
 
-(OUT / "signins_interactive.json").write_text(json.dumps(SIGNINS_I, indent=1))
-(OUT / "signins_noninteractive.json").write_text(json.dumps(SIGNINS_N, indent=1))
-with open(OUT / "ual_export.csv", "w", newline="", encoding="utf-8-sig") as fh:
-    w = csv.writer(fh, quoting=csv.QUOTE_ALL)
-    w.writerow(["RecordId", "CreationDate", "RecordType", "Operation", "UserId", "AuditData",
-                "AssociatedAdminUnits", "AssociatedAdminUnitsNames"])
-    for ad in UAL:
-        w.writerow([ad["Id"], ad["CreationTime"] + ".0000000Z", RT.get(ad["RecordType"], ad["RecordType"]),
-                    ad["Operation"], ad["UserId"], json.dumps(ad, separators=(",", ":")), "", ""])
-print(f"interactive={len(SIGNINS_I)} noninteractive={len(SIGNINS_N)} ual={len(UAL)}")
+
+def wcsv(rel, rows, cols=None):
+    path = OUT / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cols = cols or list(rows[0].keys())
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, quoting=csv.QUOTE_ALL, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def wconcat(rel, records, page=250):
+    """Extractor-Suite style: one JSON array appended per page of results."""
+    path = OUT / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        for i in range(0, len(records), page):
+            fh.write(json.dumps(records[i:i + page], indent=2) + "\n")
+
+
+import shutil  # noqa: E402
+for old in ("signins_interactive.json", "signins_noninteractive.json", "ual_export.csv"):
+    (OUT / old).unlink(missing_ok=True)
+for d_ in ("UnifiedAuditLog", "EntraID", "Rules", "Mailbox", "MessageTrace"):
+    shutil.rmtree(OUT / d_, ignore_errors=True)
+
+# Unified Audit Log in Extractor-Suite's default CSV shape (Search-UnifiedAuditLog objects)
+wcsv("UnifiedAuditLog/UAL-Combined.csv", [
+    {"RecordType": RT.get(ad["RecordType"], ad["RecordType"]),
+     "CreationDate": dt.datetime.strptime(ad["CreationTime"], "%Y-%m-%dT%H:%M:%S").strftime("%m/%d/%Y %I:%M:%S %p"),
+     "UserIds": ad["UserId"], "Operations": ad["Operation"], "AuditData": json.dumps(ad, separators=(",", ":")),
+     "ResultIndex": i + 1, "ResultCount": len(UAL), "Identity": ad["Id"], "IsValid": "True", "ObjectState": "Unchanged"}
+    for i, ad in enumerate(UAL)])
+both = sorted(SIGNINS_I + SIGNINS_N, key=lambda r: r["createdDateTime"])
+wconcat("EntraID/SignInLogs/SignInLogs-interactiveUser-nonInteractiveUser-Combined.json", both)
+wconcat("EntraID/AuditLogs/AuditLogs-Combined.json", DIR)
+wcsv(f"MessageTrace/{upn(D)}-MTL.csv", MT)
+for rel, rows in SNAP.items():
+    wcsv(rel, rows)
+print(f"signins={len(both)} ual={len(UAL)} directory={len(DIR)} messagetrace={len(MT)} snapshots={len(SNAP)}")

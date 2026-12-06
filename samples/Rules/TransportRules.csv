@@ -1,0 +1,9 @@
+﻿"Name","Description","CreatedBy","WhenChanged","State","Priority","Mode"
+"External sender disclaimer","If the message:
+	Is received from 'Outside the organization'
+Take the following actions:
+	Prepend the subject of the message with '[EXTERNAL] '","Harborline IT Admin","2026-03-02T15:11:09Z","Enabled","0","Enforce"
+"Vendor portal allow","If the message:
+	Includes these words in the sender's address: 'rivertonsupply.example'
+Take the following actions:
+	Set the spam confidence level (SCL) to '-1'","Harborline IT Admin","2026-06-14T18:40:00Z","Enabled","1","Enforce"

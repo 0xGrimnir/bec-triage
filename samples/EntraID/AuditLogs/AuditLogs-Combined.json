@@ -1,0 +1,226 @@
+[
+  {
+    "id": "Directory_ef5fe6ed-0295-439c-ac0c-e4a9fff82a1b",
+    "category": "Policy",
+    "correlationId": "4dd4785c-5495-4740-90ce-4aad0b274e79",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "Update conditional access policy",
+    "activityDateTime": "2026-11-03T15:20:44.000Z",
+    "loggedByService": "Conditional Access",
+    "operationType": "Update",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "7e7ee6e8-1b69-4d94-bb5b-9776954adb25",
+        "displayName": null,
+        "userPrincipalName": "it.admin@harborline.example",
+        "ipAddress": "198.51.100.10",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "66764a3f-2f6f-4a5c-9c85-a2887cb3c38d",
+        "displayName": "Block legacy authentication",
+        "type": "Policy",
+        "userPrincipalName": null,
+        "groupType": null,
+        "modifiedProperties": [
+          {
+            "displayName": "ConditionalAccessPolicy",
+            "oldValue": null,
+            "newValue": "\"{\\\"state\\\":\\\"enabledForReportingButNotEnforced\\\"}\""
+          }
+        ]
+      }
+    ],
+    "additionalDetails": []
+  },
+  {
+    "id": "Directory_a952539f-f00c-4935-8f80-638d10408f0a",
+    "category": "UserManagement",
+    "correlationId": "82092e0e-a6b9-40aa-ad2d-8cf57ab89a5a",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "Add user",
+    "activityDateTime": "2026-11-10T14:05:12.000Z",
+    "loggedByService": "Core Directory",
+    "operationType": "Add",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "7e7ee6e8-1b69-4d94-bb5b-9776954adb25",
+        "displayName": null,
+        "userPrincipalName": "it.admin@harborline.example",
+        "ipAddress": "198.51.100.10",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "e3c67759-7e4b-4727-a493-699c334a7f87",
+        "displayName": "Temp Contractor",
+        "type": "User",
+        "userPrincipalName": "temp.contractor@harborline.example",
+        "groupType": null,
+        "modifiedProperties": []
+      }
+    ],
+    "additionalDetails": []
+  },
+  {
+    "id": "Directory_73c318aa-c017-4de5-982b-97453f56c793",
+    "category": "ApplicationManagement",
+    "correlationId": "42b186d6-fe10-46be-baf1-207eef131df7",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "Consent to application",
+    "activityDateTime": "2026-11-18T14:31:05.000Z",
+    "loggedByService": "Core Directory",
+    "operationType": "Assign",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "50eb3506-619c-431d-b9a0-3de804a199eb",
+        "displayName": null,
+        "userPrincipalName": "dana.whitfield@harborline.example",
+        "ipAddress": "192.0.2.201",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "4e9becbb-4b45-4cdd-812d-dacc59393aaf",
+        "displayName": "PERFECTDATA SOFTWARE",
+        "type": "ServicePrincipal",
+        "userPrincipalName": null,
+        "groupType": null,
+        "modifiedProperties": [
+          {
+            "displayName": "ConsentContext.IsAdminConsent",
+            "oldValue": null,
+            "newValue": "\"False\""
+          },
+          {
+            "displayName": "ConsentContext.OnBehalfOfAll",
+            "oldValue": null,
+            "newValue": "\"False\""
+          },
+          {
+            "displayName": "ConsentAction.Permissions",
+            "oldValue": null,
+            "newValue": "\"[] => [[Id: e7382400-fa2c-435a-bf22-4e405d7136b2, ClientId: 4e9becbb-4b45-4cdd-812d-dacc59393aaf, ConsentType: Principal, Scope:  Mail.ReadWrite EWS.AccessAsUser.All offline_access User.Read, ]]; \""
+          }
+        ]
+      }
+    ],
+    "additionalDetails": [
+      {
+        "key": "User-Agent",
+        "value": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    ]
+  },
+  {
+    "id": "Directory_4f9839db-3d54-4edc-9405-5c6e87e9bb62",
+    "category": "UserManagement",
+    "correlationId": "fec79608-3870-4f13-87ed-47b0d9736bb3",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "User registered security info",
+    "activityDateTime": "2026-11-18T15:05:29.000Z",
+    "loggedByService": "Authentication Methods",
+    "operationType": "Add",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "50eb3506-619c-431d-b9a0-3de804a199eb",
+        "displayName": null,
+        "userPrincipalName": "dana.whitfield@harborline.example",
+        "ipAddress": "192.0.2.201",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "0762a755-4209-462e-8431-82cd3e74a1a5",
+        "displayName": "Dana Whitfield",
+        "type": "User",
+        "userPrincipalName": "dana.whitfield@harborline.example",
+        "groupType": null,
+        "modifiedProperties": []
+      }
+    ],
+    "additionalDetails": [
+      {
+        "key": "Method",
+        "value": "Authenticator App with Notification and Code"
+      }
+    ]
+  },
+  {
+    "id": "Directory_17e3cc9e-6f6f-4874-b5c1-469c963c7c5f",
+    "category": "UserManagement",
+    "correlationId": "8d6d9286-4f9c-44e6-a492-05d47a4f0bd7",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "Reset user password",
+    "activityDateTime": "2026-11-19T21:15:40.000Z",
+    "loggedByService": "Self-service Password Management",
+    "operationType": "Update",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "7e7ee6e8-1b69-4d94-bb5b-9776954adb25",
+        "displayName": null,
+        "userPrincipalName": "it.admin@harborline.example",
+        "ipAddress": "198.51.100.10",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "98d0be30-bae3-4356-998c-90e390f4add3",
+        "displayName": "Dana Whitfield",
+        "type": "User",
+        "userPrincipalName": "dana.whitfield@harborline.example",
+        "groupType": null,
+        "modifiedProperties": []
+      }
+    ],
+    "additionalDetails": []
+  },
+  {
+    "id": "Directory_837117f2-2381-46bd-b2a9-33bcdf44fe92",
+    "category": "UserManagement",
+    "correlationId": "bcb8d509-1999-45bd-bbfd-8485178a3a49",
+    "result": "success",
+    "resultReason": "",
+    "activityDisplayName": "Reset user password",
+    "activityDateTime": "2026-11-21T14:02:10.000Z",
+    "loggedByService": "Self-service Password Management",
+    "operationType": "Update",
+    "initiatedBy": {
+      "app": null,
+      "user": {
+        "id": "7e7ee6e8-1b69-4d94-bb5b-9776954adb25",
+        "displayName": null,
+        "userPrincipalName": "it.admin@harborline.example",
+        "ipAddress": "198.51.100.10",
+        "userType": null
+      }
+    },
+    "targetResources": [
+      {
+        "id": "75bbe93f-5745-4037-8d86-a72d9ba898bf",
+        "displayName": "Marcus Reyes",
+        "type": "User",
+        "userPrincipalName": "marcus.reyes@harborline.example",
+        "groupType": null,
+        "modifiedProperties": []
+      }
+    ],
+    "additionalDetails": []
+  }
+]

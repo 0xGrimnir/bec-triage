@@ -1,0 +1,3 @@
+﻿"Id","IsDeleted","IsProcessing","RiskDetail","RiskLastUpdatedDateTime","RiskLevel","RiskState","UserDisplayName","UserPrincipalName","AdditionalProperties"
+"50eb3506-619c-431d-b9a0-3de804a199eb","False","False","none","2026-11-18T14:25:00Z","high","atRisk","Dana Whitfield","dana.whitfield@harborline.example","{}"
+"fa99bb15-2e36-4590-b701-fc0de62708d6","False","False","none","2026-11-22T09:00:00Z","medium","atRisk","Scanner Service","svc.scanner@harborline.example","{}"
