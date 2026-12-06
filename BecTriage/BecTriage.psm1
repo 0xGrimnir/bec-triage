@@ -19,4 +19,4 @@ function Get-BtReference {
     return $script:Reference
 }
 
-Export-ModuleMember -Function Invoke-BecTriage, Import-BecEvidence, Get-BecTriageRule
+Export-ModuleMember -Function Invoke-BecTriage, Import-BecEvidence, Get-BecTriageRule, Start-BecTriageMcpServer

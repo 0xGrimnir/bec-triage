@@ -3,7 +3,8 @@
 Collection and offline triage for Microsoft 365 business email compromise (BEC), as two PowerShell 7 modules:
 
 - **BecCollect** gathers the evidence read-only (Entra ID and Exchange Online logs and configuration) into one folder, with every file hashed into a manifest. See [docs/collector.md](docs/collector.md).
-- **BecTriage** analyses that folder offline: findings, scored accounts, posture gaps and a response plan per account.
+- **BecTriage** analyses that folder: findings, scored accounts, posture gaps and a response plan per account.
+- **MCP server** (part of BecTriage) lets an AI assistant such as Claude investigate cases through read-only tools, with optional pseudonymisation of addresses, IPs and names. See [docs/mcp.md](docs/mcp.md).
 
 ```powershell
 Connect-BecTenant -TenantId contoso.onmicrosoft.com
@@ -150,10 +151,19 @@ About 1,200 records a second in testing (33,500 audit and sign-in records in 27 
 - Timestamps without a time zone are treated as UTC.
 - The hosting-ASN and abused-app lists are starting points. Check them against your own threat intel.
 
+## AI assistant (MCP)
+
+```powershell
+pwsh -NoProfile -File ./mcp/bectriage-mcp.ps1 -CaseRoot D:\Cases -Redact
+```
+
+Add that command to Claude Desktop, Claude Code or another MCP client. The assistant can then list cases, read findings and response plans, query the timeline, sign-ins, raw audit records and message trace, and check each claim against the evidence. [docs/mcp.md](docs/mcp.md) covers configuration, the tools, and what `-Redact` does and doesn't cover.
+
 ## Roadmap
 
 - Audit log collection through the Graph audit search API as an alternative to `Search-UnifiedAuditLog`
 - Multi-tenant collection runs for MSSPs (one app registration per client, one command)
+- An investigation agent built on the MCP tools that pivots across accounts and proposes follow-up collection
 - Message-level exposure listing from `MailItemsAccessed`, for notification decisions
 - Allowlists for known VPN egress and travel
 - More rules: `Set-CASMailbox` protocol changes, junk-mail trusted senders, device registration correlated to sign-ins, OWA policy changes
@@ -166,6 +176,8 @@ About 1,200 records a second in testing (33,500 audit and sign-in records in 27 
 Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser
 Invoke-Pester ./tests
 ```
+
+The MCP server is tested as a running process driven over stdio: protocol handshake, every tool, error codes, and redaction including pseudonyms passed back as arguments.
 
 BecCollect is tested against a fake tenant (`tests/FakeTenant.ps1`) built from the sample data: paging, audit-search sessions, failure isolation, read-only calls, hash verification, and a collect-then-analyse run that must reach the same verdicts.
 
@@ -180,7 +192,7 @@ If you use BecTriage in research, reports or publications, please cite it. GitHu
   author  = {Jones, Tyler Lee},
   title   = {BecTriage and BecCollect: collection and offline triage of Microsoft 365 business email compromise},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/0xGrimnir/bec-triage}
 }
 ```

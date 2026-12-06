@@ -74,14 +74,55 @@ function Invoke-BecTriage {
         [switch]$NoHtml,
         [switch]$PassThru
     )
+    $run = Invoke-BtAnalysis -Path $Path -Case $Case -Options $PSBoundParameters
+    $report = $run.Report
+    if (-not $OutputPath) { $OutputPath = Join-Path (Get-Location) ("BecTriage-{0:yyyyMMdd-HHmmss}" -f (Get-Date)) }
+    Export-BtReport -Report $report -OutDir $OutputPath -NoHtml:$NoHtml -TemplatePath (Join-Path $script:ModuleRoot 'Templates/report.html')
+
+    if ($PassThru) { return $report }
+    $c = $report.meta.counts
+    [pscustomobject]@{
+        PSTypeName = 'BecTriage.Result'
+        Report = if ($NoHtml) { $null } else { (Resolve-Path (Join-Path $OutputPath 'report.html')).Path }
+        OutputPath = (Resolve-Path $OutputPath).Path
+        Records = $c.audit + $c.directory + $c.signins + $c.mail
+        Findings = $c.findings; Posture = $c.posture
+        Critical = $c.severity.critical; High = $c.severity.high
+        Accounts = @($report.users | ForEach-Object { [pscustomobject]@{ Score = $_.score; Verdict = $_.verdict; Account = $_.user } })
+    }
+}
+
+function Update-BtFindingIds {
+    # Number findings in time order (snapshot findings without a time go last) and fix every reference.
+    param($A)
+    $sorted = @($A.Findings | Sort-Object { if ($_.ts) { $_.ts } else { [datetime]::MaxValue } }, { $_.id })
+    $map = @{}; $i = 1
+    foreach ($f in $sorted) { $map[$f.id] = 'F{0:d4}' -f $i; $i++ }
+    $fix = { param($s) [regex]::Replace("$s", '\bF\d{4}\b', { param($m) if ($map.ContainsKey($m.Value)) { $map[$m.Value] } else { $m.Value } }) }
+    foreach ($f in $sorted) {
+        $f.id = $map[$f.id]
+        $f.summary = & $fix $f.summary
+        for ($j = 0; $j -lt $f.reasons.Count; $j++) { $f.reasons[$j] = & $fix $f.reasons[$j] }
+    }
+    foreach ($e in (@($A.Ual) + @($A.Si) + @($A.Dir) + @($A.Mail))) {
+        if ($e.fids) { for ($j = 0; $j -lt $e.fids.Count; $j++) { $e.fids[$j] = $map[$e.fids[$j]] } }
+    }
+    $A.Findings = [System.Collections.Generic.List[object]]$sorted
+}
+
+function Invoke-BtAnalysis {
+    # Load, de-duplicate, filter and analyse evidence in memory. Used by Invoke-BecTriage and the MCP server.
+    param([string[]]$Path, [string]$Case = '', [hashtable]$Options = @{}, [switch]$Quiet)
     $started = [datetime]::UtcNow
     $ref = Get-BtReference
     $cfg = @{}; foreach ($k in $ref.Defaults.Keys) { $cfg[$k] = $ref.Defaults[$k] }
+    $HomeCountry = $Options['HomeCountry']; $WindowHours = $Options['WindowHours']; $IocFile = $Options['IocFile']
+    $HostingAsn = $Options['HostingAsn']; $AbusedApp = $Options['AbusedApp']; $TenantDomain = $Options['TenantDomain']
     if ($HomeCountry) { $cfg.HomeCountries = @($HomeCountry | ForEach-Object { $_.ToUpperInvariant() }) }
     if ($WindowHours) { $cfg.WindowHours = $WindowHours }
 
     $warnings = New-BtList
-    $warn = { param($m) $warnings.Add($m); Write-Warning $m }
+    $warn = { param($m) $warnings.Add($m); if (-not $Quiet) { Write-Warning $m } }
 
     Write-Verbose 'Reading evidence'
     $ev = Import-BtEvidence -Path $Path -Ref $ref -Warn $warn
@@ -99,10 +140,10 @@ function Invoke-BecTriage {
     $r = & $dedupe $ev.Mail { param($m) if ($m.traceId) { "$($m.traceId)|$($m.recipient)|$(Format-BtIso $m.ts)" } }; $ev.Mail = $r[0]; $dm = $r[1]
     if ($du + $ds + $dd + $dm) { & $warn "Removed duplicate records (overlapping exports): $du audit, $ds sign-in, $dd directory, $dm message trace" }
 
-    if ($PSBoundParameters.ContainsKey('Since') -or $PSBoundParameters.ContainsKey('Until')) {
-        $lo = if ($PSBoundParameters.ContainsKey('Since')) { ConvertTo-BtUtc $Since } else { [datetime]::MinValue }
-        $hi = if ($PSBoundParameters.ContainsKey('Until')) { ConvertTo-BtUtc $Until } else { [datetime]::MaxValue }
-        if ($PSBoundParameters.ContainsKey('Until') -and $hi.TimeOfDay -eq [timespan]::Zero) { $hi = $hi.AddDays(1).AddTicks(-1) }
+    if ($Options.ContainsKey('Since') -or $Options.ContainsKey('Until')) {
+        $lo = if ($Options.ContainsKey('Since')) { ConvertTo-BtUtc $Options['Since'] } else { [datetime]::MinValue }
+        $hi = if ($Options.ContainsKey('Until')) { ConvertTo-BtUtc $Options['Until'] } else { [datetime]::MaxValue }
+        if ($Options.ContainsKey('Until') -and $hi.TimeOfDay -eq [timespan]::Zero) { $hi = $hi.AddDays(1).AddTicks(-1) }
         foreach ($k in 'Ual', 'SignIns', 'Directory', 'Mail') {
             $ev[$k] = [System.Collections.Generic.List[object]]@($ev[$k] | Where-Object { $_.ts -and $_.ts -ge $lo -and $_.ts -le $hi })
         }
@@ -149,36 +190,5 @@ function Invoke-BecTriage {
 
     $runtime = [math]::Round(([datetime]::UtcNow - $started).TotalSeconds, 1)
     $report = New-BtReport -A $A -Evidence $ev -Warnings $warnings -Meta @{ case = $Case; version = $script:ModuleVersion; runtime_s = $runtime; inputs = @($Path) }
-    if (-not $OutputPath) { $OutputPath = Join-Path (Get-Location) ("BecTriage-{0:yyyyMMdd-HHmmss}" -f (Get-Date)) }
-    Export-BtReport -Report $report -OutDir $OutputPath -NoHtml:$NoHtml -TemplatePath (Join-Path $script:ModuleRoot 'Templates/report.html')
-
-    if ($PassThru) { return $report }
-    $c = $report.meta.counts
-    [pscustomobject]@{
-        PSTypeName = 'BecTriage.Result'
-        Report = if ($NoHtml) { $null } else { (Resolve-Path (Join-Path $OutputPath 'report.html')).Path }
-        OutputPath = (Resolve-Path $OutputPath).Path
-        Records = $c.audit + $c.directory + $c.signins + $c.mail
-        Findings = $c.findings; Posture = $c.posture
-        Critical = $c.severity.critical; High = $c.severity.high
-        Accounts = @($report.users | ForEach-Object { [pscustomobject]@{ Score = $_.score; Verdict = $_.verdict; Account = $_.user } })
-    }
-}
-
-function Update-BtFindingIds {
-    # Number findings in time order (snapshot findings without a time go last) and fix every reference.
-    param($A)
-    $sorted = @($A.Findings | Sort-Object { if ($_.ts) { $_.ts } else { [datetime]::MaxValue } }, { $_.id })
-    $map = @{}; $i = 1
-    foreach ($f in $sorted) { $map[$f.id] = 'F{0:d4}' -f $i; $i++ }
-    $fix = { param($s) [regex]::Replace("$s", '\bF\d{4}\b', { param($m) if ($map.ContainsKey($m.Value)) { $map[$m.Value] } else { $m.Value } }) }
-    foreach ($f in $sorted) {
-        $f.id = $map[$f.id]
-        $f.summary = & $fix $f.summary
-        for ($j = 0; $j -lt $f.reasons.Count; $j++) { $f.reasons[$j] = & $fix $f.reasons[$j] }
-    }
-    foreach ($e in (@($A.Ual) + @($A.Si) + @($A.Dir) + @($A.Mail))) {
-        if ($e.fids) { for ($j = 0; $j -lt $e.fids.Count; $j++) { $e.fids[$j] = $map[$e.fids[$j]] } }
-    }
-    $A.Findings = [System.Collections.Generic.List[object]]$sorted
+    return @{ A = $A; Evidence = $ev; Report = $report }
 }
