@@ -17,7 +17,7 @@ Scenario, Nov 2026 (all times UTC):
   * Priya Nair travels to Toronto (benign) and makes an Archive rule (benign).
   * Jon Okafor and the IT admin do ordinary things that should stay quiet.
 
-Writes the files in Microsoft-Extractor-Suite's folder layout and formats (see docs/input-formats.md).
+Writes the files in the folder layout and formats Microsoft-Extractor-Suite produces, so the samples exercise that input path (see docs/input-formats.md).
 
 Run:  python3 make_samples.py      (writes next to this file)
 """

@@ -1,7 +1,6 @@
-# Input formats (research notes)
+# Input formats
 
-Read from Microsoft-Extractor-Suite v4.1.0 source (`Scripts/*.ps1`, main branch, Dec 2026).
-These are the files the PowerShell analyser has to recognise by content, not by name.
+Formats BecTriage recognises, by content rather than file name. Works with Microsoft-Extractor-Suite v4.1.0 output and with hand exports.
 
 ## Unified Audit Log — `Get-UAL` (folder `UnifiedAuditLog`, files `UAL-<session>.<ext>`, merged `UAL-Combined.*`)
 

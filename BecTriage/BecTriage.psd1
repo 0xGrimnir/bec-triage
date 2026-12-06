@@ -16,7 +16,7 @@
             Tags         = @('DFIR', 'IncidentResponse', 'Microsoft365', 'EntraID', 'BEC', 'UnifiedAuditLog', 'Forensics', 'ThreatHunting')
             LicenseUri   = 'https://github.com/0xGrimnir/bec-triage/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/0xGrimnir/bec-triage'
-            ReleaseNotes = 'PowerShell rewrite with Microsoft-Extractor-Suite breadth: directory audit, message trace and configuration snapshots.'
+            ReleaseNotes = 'PowerShell module. Adds Entra directory audit, message trace and configuration snapshot analysis, posture checks and per-account response plans.'
         }
     }
 }

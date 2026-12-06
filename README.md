@@ -47,7 +47,7 @@ Get-BecTriageRule                                                     # the dete
 
 ## Inputs
 
-| Source | Extractor-Suite collector | Hand export |
+| Source | Microsoft-Extractor-Suite output | Hand export |
 |---|---|---|
 | Unified Audit Log | `Get-UAL` (CSV, JSON, JSONL, SOF-ELK), `Get-UALGraph`, `Get-AdminAuditLog`, `Get-MailboxAuditLog` | Purview **Audit** export; `Search-UnifiedAuditLog \| Export-Csv` |
 | Entra sign-ins | `Get-GraphEntraSignInLogs` | Entra **Sign-in logs** download (CSV or JSON), interactive and non-interactive |
@@ -69,7 +69,7 @@ Things worth knowing about the inputs:
 - When no sign-in export is loaded, sign-ins are rebuilt from the audit log's `UserLoggedIn` records. Those have no location, ASN or risk data, and the Coverage tab says so.
 - Overlapping exports are de-duplicated. Directory changes that appear in both the audit log and the Entra audit export are counted once.
 
-[docs/input-formats.md](docs/input-formats.md) lists the exact columns and shapes, taken from the Extractor-Suite v4.1.0 source.
+[docs/input-formats.md](docs/input-formats.md) lists every recognised format, column by column. Works with Microsoft-Extractor-Suite v4.1.0 output.
 
 ## What it detects
 
@@ -133,7 +133,7 @@ About 1,200 records a second in testing (33,500 audit and sign-in records in 27 
 
 - Heuristics, not verdicts. Expect false positives from travel and corporate VPN egress. Expect misses from attackers using residential proxies near the victim.
 - Visibility depends on licensing and settings. `MailItemsAccessed` and `SearchQueryPerformed` need Audit Premium or Microsoft's expanded logging. Entra keeps sign-ins for 30 days (P1/P2) or 7 days (free).
-- Extractor-Suite's Conditional Access export has no grant controls, so the legacy-authentication check can't confirm that a policy actually blocks.
+- Conditional Access exports without grant controls can't show whether a policy actually blocks, so the legacy-authentication check asks the analyst to confirm.
 - Location, ASN and risk come from Entra's own enrichment. The module does no IP lookups.
 - Timestamps without a time zone are treated as UTC.
 - The hosting-ASN and abused-app lists are starting points. Check them against your own threat intel.
