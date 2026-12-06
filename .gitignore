@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+bec-triage-*/
+demo-report/
+# never commit real case data
+evidence/
+cases/
