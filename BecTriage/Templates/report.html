@@ -6,120 +6,133 @@
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <title>__TITLE__</title>
 <style>
+/* Dark is the default. Colour carries severity only; grouping is done with rules and space, and every corner is square. */
 :root{
-  --bg:#f6f5f2;--panel:#ffffff;--panel2:#faf9f7;--ink:#1c1d21;--muted:#62656e;--faint:#8b8e96;--line:#e4e2dd;
-  --accent:#1f5fae;--accent-soft:#e8f0fa;--row:#fbfaf8;--flag:#fff4e5;--code:#f1efea;
-  --crit:#b3261e;--crit-bg:#fbe9e7;--high:#c2570c;--high-bg:#fdeee2;--med:#9a6b00;--med-bg:#fbf3dc;
-  --low:#3c6e8f;--low-bg:#e7f0f6;--info:#6b6f78;--info-bg:#eeeef0;--ok:#2f7a4a;
-  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --bg:#201E22;--track:#272429;--inset:#19171B;--ink:#ECE9EE;--text2:#D6D1DA;--muted:#B4AEBA;--line:#4A4550;--hair:#353138;
+  --link:#86C6EC;--link-hover:#BFE2F7;--mark:#F1BE4B;--flagrow:#2B2428;
+  --crit:#FF8773;--high:#F1BE4B;--med:#7CC0E8;--low:#8E8794;--ok:#9BD3A5;--on-fill:#201E22;
+  --sans:Arial,"Liberation Sans",Arimo,"Helvetica Neue",Helvetica,sans-serif;
+  --mono:ui-monospace,Consolas,"Liberation Mono",Menlo,monospace;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#141518;--panel:#1c1e22;--panel2:#202227;--ink:#e8e8ea;--muted:#a3a6ad;--faint:#7c7f87;--line:#2e3036;
-  --accent:#7fb0ef;--accent-soft:#1f2a38;--row:#1f2125;--flag:#2d2416;--code:#25272c;
-  --crit:#ff8a80;--crit-bg:#3a1f1d;--high:#ffab6b;--high-bg:#3a2717;--med:#e6c25a;--med-bg:#332b14;
-  --low:#8cc2e6;--low-bg:#1b2a35;--info:#a3a6ad;--info-bg:#2a2c31;--ok:#7fd29b;}}
-:root[data-theme="dark"]{
-  --bg:#141518;--panel:#1c1e22;--panel2:#202227;--ink:#e8e8ea;--muted:#a3a6ad;--faint:#7c7f87;--line:#2e3036;
-  --accent:#7fb0ef;--accent-soft:#1f2a38;--row:#1f2125;--flag:#2d2416;--code:#25272c;
-  --crit:#ff8a80;--crit-bg:#3a1f1d;--high:#ffab6b;--high-bg:#3a2717;--med:#e6c25a;--med-bg:#332b14;
-  --low:#8cc2e6;--low-bg:#1b2a35;--info:#a3a6ad;--info-bg:#2a2c31;--ok:#7fd29b;}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
-a{color:var(--accent)}
-.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
-header{background:var(--panel);border-bottom:1px solid var(--line)}
-header .wrap{padding-top:22px;padding-bottom:0}
-.eyebrow{font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-h1{font-size:24px;margin:6px 0 4px;letter-spacing:-.01em}
-.sub{color:var(--muted);font-size:13px}
-.sub span+span:before{content:"·";margin:0 8px;color:var(--faint)}
-.banner{margin:14px 0 0;padding:8px 12px;border-radius:6px;background:var(--accent-soft);color:var(--ink);font-size:13px}
-nav{display:flex;gap:2px;margin-top:16px;overflow-x:auto}
-nav button{border:0;background:none;color:var(--muted);font:500 14px var(--sans);padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
-nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-nav button .n{font:12px var(--mono);color:var(--faint);margin-left:4px}
-.theme{position:absolute;right:20px;top:20px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
-header{position:relative}
-main{padding:22px 0 60px}
+:root[data-theme="light"]{
+  --bg:#F7F5F8;--track:#ECE8EF;--inset:#EFEBF1;--ink:#201E22;--text2:#3A363E;--muted:#5E5866;--line:#A9A2B0;--hair:#DAD5DF;
+  --link:#1B5E8C;--link-hover:#0E3F61;--mark:#A87400;--flagrow:#F6ECE9;
+  --crit:#C2361F;--high:#946200;--med:#1F6E9C;--low:#7A7482;--ok:#2F7A4A;--on-fill:#FFFFFF;
+}
+*{box-sizing:border-box;border-radius:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+a{color:var(--link)}a:hover{color:var(--link-hover)}
+button{font:inherit;color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding:0 4vw}
+header .wrap{padding-top:40px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px}
+.top .id{flex:999 1 420px;min-width:0}
+.eyebrow{color:var(--muted);font-size:14px}
+h1{margin:2px 0 0;font-size:54px;line-height:1;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:14px;text-align:right}
+.theme{margin-top:6px;background:none;border:1px solid var(--line);color:var(--muted);font-size:13px;padding:4px 10px;cursor:pointer}
+.caveat{color:var(--muted);font-size:14px;margin:14px 0 0;max-width:90ch}
+nav{display:flex;flex-wrap:wrap;gap:0 26px;margin-top:22px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);font-weight:500;padding:12px 0;min-height:44px;cursor:pointer;white-space:nowrap}
+nav button[aria-selected="true"]{color:var(--ink);font-weight:700;border-bottom-color:var(--mark)}
+nav button .n{margin-left:5px;font-weight:400}
+main{padding:34px 0 60px}
 section.tab{display:none}section.tab.on{display:block}
-h2{font-size:16px;margin:26px 0 10px}h2:first-child{margin-top:0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.kpi .v{font:600 26px/1.1 var(--sans);font-variant-numeric:tabular-nums}
-.kpi .l{color:var(--muted);font-size:12px;margin-top:4px}
-.kpi.alert .v{color:var(--crit)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0}
-td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-tr:last-child td{border-bottom:0}
+h2{font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.01em;margin:38px 0 12px}h2:first-child{margin-top:0}
+h3{font-size:15px;font-weight:700;margin:0 0 8px}
+.lead{margin:0;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.01em;max-width:44ch;text-wrap:balance}
+.lead .hot{color:var(--crit)}
+.leadsub{margin:10px 0 0;color:var(--text2)}
+.cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;font-size:14px;color:var(--muted);margin:34px 0 10px}
+.key i{display:inline-block;width:10px;height:10px;margin:0 5px 0 12px}
+.key i.info,.sev.info i{background:none;border:1px solid var(--muted)}
+.chart{min-width:860px}
+.axis,.lane{display:flex;align-items:center}
+.axis{height:24px;font-size:13px;color:var(--muted)}
+.axis .ticks{flex:1;position:relative;height:24px}.axis .ticks span{position:absolute;top:0;white-space:nowrap}
+.lane{border-top:1px solid var(--hair);min-height:46px}.lane.first{border-top-color:var(--line)}.lane.last{border-bottom:1px solid var(--line)}
+.who{flex:0 0 210px;min-width:0;background:none;border:0;padding:0 10px 0 0;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who b{font-weight:700}.who:hover b{text-decoration:underline}.who .v-review{color:var(--muted)}
+.track{flex:1;position:relative;height:30px;background:var(--track)}
+.track i{position:absolute;display:block}.track span{position:absolute;top:5px;font-size:13px;white-space:nowrap}
+.atc{flex:0 0 120px;display:flex;justify-content:center;align-items:center;gap:3px;text-align:center}
+.atc i{display:block;width:8px}
+.c-critical{background:var(--crit)}.c-high{background:var(--high)}.c-medium{background:var(--med)}.c-low,.c-info{background:var(--low)}
+.t-critical{color:var(--crit)}.t-high{color:var(--high)}.t-medium{color:var(--med)}.t-low,.t-info{color:var(--muted)}
+.seqhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:38px 0 12px}.seqhead h2{margin:0}.seqhead span{color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 2px}
+.step{min-width:0;display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.step i{display:block;height:8px}.step b{font-weight:700}.step span{font-size:14px;color:var(--text2);padding-right:14px;overflow-wrap:anywhere}.step em{font-style:normal;color:var(--muted)}
+.step:hover span{color:var(--ink)}
+.duo{display:flex;flex-wrap:wrap;gap:0 56px}.duo>div{min-width:0}.duo>.wide{flex:999 1 460px}.duo>.narrow{flex:1 1 340px}
+.row{display:flex;gap:16px;border-top:1px solid var(--hair);padding:10px 0}.row.first{border-top-color:var(--line)}
+.row .k{flex:0 0 190px;min-width:0;font-weight:700;overflow-wrap:anywhere}.row .v{flex:1;min-width:0;overflow-wrap:anywhere}
+.row button.k{background:none;border:0;padding:0;text-align:left;cursor:pointer}.row button.k:hover{text-decoration:underline}
+.rule{border-top:1px solid var(--hair);padding:10px 0;overflow-wrap:anywhere}.rule.first{border-top-color:var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0}
+td{padding:8px 10px 8px 0;border-bottom:1px solid var(--hair);vertical-align:top}
 .tscroll{overflow-x:auto}
-.mono{font-family:var(--mono);font-size:12px}
-.muted{color:var(--muted)}.faint{color:var(--faint)}
-.sev{display:inline-block;font:600 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.04em;padding:4px 7px;border-radius:4px;white-space:nowrap}
-.sev.critical{color:var(--crit);background:var(--crit-bg)}.sev.high{color:var(--high);background:var(--high-bg)}
-.sev.medium{color:var(--med);background:var(--med-bg)}.sev.low{color:var(--low);background:var(--low-bg)}.sev.info{color:var(--info);background:var(--info-bg)}
-.verdict{display:inline-block;font-weight:600;font-size:12px;padding:3px 8px;border-radius:999px;white-space:nowrap}
-.v-likely{color:var(--crit);background:var(--crit-bg)}.v-susp{color:var(--high);background:var(--high-bg)}.v-review{color:var(--low);background:var(--low-bg)}
-.bar{height:6px;background:var(--line);border-radius:3px;width:110px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:8px}
-.bar i{display:block;height:100%;background:var(--crit)}
-.chip{display:inline-block;font:11px/1.4 var(--mono);padding:1px 6px;border-radius:4px;background:var(--code);color:var(--muted);margin:1px 3px 1px 0;white-space:nowrap}
-.chip.ip{color:var(--ink)}.chip.flag{background:var(--high-bg);color:var(--high)}
-.clickable{cursor:pointer}.clickable:hover td{background:var(--row)}
-.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.filters input[type=search],.filters select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:13px var(--sans)}
+.mono{font-variant-numeric:tabular-nums}
+.muted,.faint{color:var(--muted)}
+.sev{white-space:nowrap;font-weight:700}.sev i{display:inline-block;width:10px;height:10px;margin-right:6px}
+.verdict{font-weight:700;white-space:nowrap}
+.v-likely{color:var(--crit)}.v-susp{color:var(--high)}.v-review{color:var(--med)}
+.ip{white-space:nowrap}.ip.flag{color:var(--high);font-weight:700}
+a.fid{margin-right:8px;white-space:nowrap}
+.clickable{cursor:pointer}.clickable:hover td{background:var(--track)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.filters input[type=search],.filters select{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:7px 9px;font:14px var(--sans);min-height:34px}
 .filters input[type=search]{min-width:220px;flex:1}
-.toggle{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;padding:5px 9px;font:12px var(--sans);cursor:pointer}
-.toggle.on{border-color:currentColor}
-.toggle.critical.on{color:var(--crit);background:var(--crit-bg)}.toggle.high.on{color:var(--high);background:var(--high-bg)}
-.toggle.medium.on{color:var(--med);background:var(--med-bg)}.toggle.low.on{color:var(--low);background:var(--low-bg)}.toggle.info.on{color:var(--info);background:var(--info-bg)}
-label.chk{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
-.finding{background:var(--panel);border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:12px 14px;margin-bottom:8px}
-.finding.critical{border-left-color:var(--crit)}.finding.high{border-left-color:var(--high)}.finding.medium{border-left-color:var(--med)}.finding.low{border-left-color:var(--low)}.finding.info{border-left-color:var(--info)}
-.fhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.fhead .t{font-weight:600;flex:1;min-width:240px;word-break:break-word}
-.fmeta{color:var(--muted);font-size:12px;margin:4px 0}
-.fmeta>*+*:before{content:"·";margin:0 7px;color:var(--faint)}
-.fsum{margin:6px 0 0;word-break:break-word}
-details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:13px}
-.kv{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:4px 14px;margin:10px 0;font-size:13px}
-.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-word}
-pre{background:var(--code);border-radius:6px;padding:10px;overflow:auto;font:12px/1.45 var(--mono);max-height:340px;margin:8px 0;white-space:pre-wrap;word-break:break-all}
+.toggle{border:1px solid var(--line);background:none;color:var(--muted);padding:6px 10px;font-size:13px;min-height:34px;cursor:pointer}
+.toggle:hover{color:var(--ink);border-color:var(--ink)}
+.toggle.on{color:var(--ink);border-color:var(--ink)}
+.toggle i{display:inline-block;width:10px;height:10px;margin-right:6px}
+label.chk{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.finding{border-top:1px solid var(--line);padding:14px 0}
+.fhead{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap}
+.fhead .t{font-weight:700;font-size:16px;flex:1;min-width:240px;overflow-wrap:anywhere}
+.fmeta{color:var(--muted);font-size:14px;margin:4px 0}
+.fmeta>*+*:before{content:"·";margin:0 7px}
+.fsum{margin:6px 0 0;max-width:110ch;overflow-wrap:anywhere;color:var(--text2)}
+details{margin-top:8px}summary{cursor:pointer;color:var(--link);font-size:14px}
+.kv{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:0 16px;margin:10px 0;font-size:14px}
+.kv dt{color:var(--muted);border-top:1px solid var(--hair);padding:6px 0}.kv dd{margin:0;border-top:1px solid var(--hair);padding:6px 0;overflow-wrap:anywhere}
+pre{background:var(--inset);border:1px solid var(--line);padding:10px 12px;overflow:auto;font:12.5px/1.5 var(--mono);max-height:340px;margin:8px 0;white-space:pre-wrap;word-break:break-all}
 ul.reasons{margin:8px 0;padding-left:18px}ul.reasons li{margin:2px 0}
-.ucard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
-.uhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.uhead .n{font:600 16px var(--sans);flex:1;word-break:break-all}
-.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-top:12px}
+.ucard{border-top:2px solid var(--ink);padding:14px 0 30px}
+.uhead{display:flex;gap:6px 16px;align-items:baseline;flex-wrap:wrap}
+.uhead .n{font-size:22px;font-weight:700;letter-spacing:-.01em;flex:1;min-width:260px;overflow-wrap:anywhere}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:20px 56px;margin-top:16px}
 @media (max-width:860px){.cols{grid-template-columns:1fr}}
-h3{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.act{border-top:1px solid var(--line);padding:9px 0}.act:first-of-type{border-top:0;padding-top:0}
-.act b{display:block;font-size:13px}.act p{margin:2px 0 0;font-size:13px;color:var(--muted)}
-.cmd{position:relative}.cmd pre{margin:6px 0 0;padding-right:58px}
-.copy{position:absolute;right:6px;top:6px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:4px;font-size:11px;padding:2px 7px;cursor:pointer}
-.flist div{display:grid;grid-template-columns:78px 86px 1fr;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}
-.flist .sev{justify-self:start}.flist .mono{white-space:nowrap}
+.act{border-top:1px solid var(--hair);padding:10px 0}.act:first-of-type{border-top-color:var(--line)}
+.act b{display:block}.act p{margin:2px 0 0;font-size:14px;color:var(--text2)}
+.cmd{position:relative}.cmd pre{margin:8px 0 0;padding-right:70px}
+.copy{position:absolute;right:8px;top:8px;border:1px solid var(--muted);background:var(--inset);color:var(--ink);font-size:12px;padding:3px 9px;cursor:pointer}
+.flist div{display:grid;grid-template-columns:86px 92px 1fr;gap:8px;align-items:baseline;padding:6px 0;font-size:14px;border-top:1px solid var(--hair)}
+.flist div:first-child{border-top-color:var(--line)}
 .flist a{cursor:pointer;text-decoration:none;color:var(--ink)}.flist a:hover{text-decoration:underline}
-tr.flag td{background:var(--flag)}tr.flag td:first-child{box-shadow:inset 3px 0 0 var(--high)}
-.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--med);border-radius:8px;padding:10px 14px;margin:8px 0;font-size:13px}
-.nw{white-space:nowrap}td.det{word-break:break-word;min-width:320px;color:var(--muted)}
-#t-timeline td{padding:5px 10px;font-size:12.5px}
-.ok{color:var(--ok)}.ctx{color:var(--muted);font-size:13px;margin:6px 0 0}.skip{color:var(--high)}
-.empty{padding:30px;text-align:center;color:var(--muted)}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:860px){.split{grid-template-columns:1fr}}
-footer{color:var(--faint);font-size:12px;padding:20px 0 40px;border-top:1px solid var(--line)}
-@media (max-width:600px){.wrap{padding:0 16px}h1{font-size:20px}.kv{grid-template-columns:1fr}.theme{display:none}}
-@media print{nav,.filters,.theme,.copy{display:none!important}section.tab{display:block!important;page-break-before:always}
-  section.tab:first-of-type{page-break-before:auto}details{display:block}details>*{display:block}body{background:#fff}}
+tr.flag td{background:var(--flagrow)}
+.nw{white-space:nowrap}td.det{overflow-wrap:anywhere;min-width:320px;color:var(--text2)}
+#t-timeline td{padding:6px 10px 6px 0;font-size:13.5px}
+.ok{color:var(--ok)}.ctx{color:var(--text2);font-size:14px;margin:8px 0 0}.skip{color:var(--high)}
+.empty{padding:30px 0;color:var(--muted)}
+.tally{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 40px;font-size:14px}
+.tally div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--hair);padding:6px 0}.tally div.zero{color:var(--muted)}
+footer{color:var(--muted);font-size:13px;padding:0 0 40px}footer .wrap>div{border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:600px){h1{font-size:34px}.lead{font-size:24px}.kv{grid-template-columns:1fr}.kv dd{border-top:0;padding-top:0}.meta{text-align:left}.row{flex-direction:column;gap:2px}.row .k{flex:none}}
+@media print{:root{--bg:#fff;--track:#ECE8EF;--inset:#F4F1F6;--ink:#000;--text2:#222;--muted:#555;--line:#888;--hair:#ccc;--link:#1B5E8C;--mark:#A87400;--flagrow:#F6ECE9;--crit:#C2361F;--high:#946200;--med:#1F6E9C;--low:#7A7482;--ok:#2F7A4A}
+  nav,.filters,.theme,.copy{display:none!important}section.tab{display:block!important;page-break-before:always}
+  section.tab:first-of-type{page-break-before:auto}details{display:block}details>*{display:block}th{position:static}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <button class="theme" id="theme" title="Toggle light/dark">Theme</button>
-  <div class="eyebrow">Microsoft 365 · Business email compromise triage</div>
-  <h1 id="title"></h1>
-  <div class="sub" id="sub"></div>
-  <div class="banner">Automated triage of exported logs. Findings are leads for an analyst to verify, not conclusions. All times are UTC.</div>
+  <div class="top">
+    <div class="id"><div class="eyebrow">Microsoft 365 business email compromise triage</div><h1 id="title"></h1></div>
+    <div class="meta"><div id="sub"></div><button class="theme" id="theme">Light theme</button></div>
+  </div>
+  <p class="caveat">Automated triage of exported logs. Findings are leads for an analyst to verify, not conclusions. All times are UTC.</p>
   <nav id="nav" role="tablist"></nav>
 </div></header>
 <main><div class="wrap">
@@ -131,7 +144,7 @@ footer{color:var(--faint);font-size:12px;padding:20px 0 40px;border-top:1px soli
   <section class="tab" id="t-ips"></section>
   <section class="tab" id="t-coverage"></section>
 </div></main>
-<footer><div class="wrap" id="foot"></div></footer>
+<footer><div class="wrap"><div id="foot"></div></div></footer>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 (function(){
@@ -139,7 +152,8 @@ footer{color:var(--faint);font-size:12px;padding:20px 0 40px;border-top:1px soli
 const D = JSON.parse(document.getElementById('data').textContent);
 for (const r of D.timeline) { if (!Array.isArray(r[8])) r[8] = r[8] ? [r[8]] : []; }
 const M = D.meta, SEV = ['critical','high','medium','low','info'];
-const FBY = Object.fromEntries(D.findings.map(f=>[f.id,f]));
+const FBY = new Map(D.findings.map(f=>[f.id,f]));
+const IPS = new Map(D.ips.map(r=>[r.ip,r]));
 function el(tag, attrs){
   const n = document.createElement(tag);
   if (attrs) for (const [k,v] of Object.entries(attrs)){
@@ -152,28 +166,33 @@ function el(tag, attrs){
   return n;
 }
 const fmt = t => t ? t.replace('T',' ').replace('Z','') : '';
-const sev = s => el('span',{class:'sev '+s,text:s});
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const p2 = n => String(n).padStart(2,'0');
+const dLong = ms => { const d=new Date(ms); return d.getUTCDate()+' '+MONTHS[d.getUTCMonth()]; };
+const dShort = ms => { const d=new Date(ms); return d.getUTCDate()+' '+MONTHS[d.getUTCMonth()].slice(0,3); };
+const hm = ms => { const d=new Date(ms); return p2(d.getUTCHours())+':'+p2(d.getUTCMinutes()); };
+const stamp = ms => dShort(ms)+' '+hm(ms);
+const plural = (n,w) => n.toLocaleString()+' '+w+(n===1?'':'s');
+const sev = s => el('span',{class:'sev t-'+s+(s==='info'?' info':'')}, el('i',{class:s==='info'?'':'c-'+s}), s);
 const vclass = v => v==='Likely compromised'?'v-likely':v==='Suspicious'?'v-susp':'v-review';
 const verdict = v => el('span',{class:'verdict '+vclass(v),text:v});
-const ipchip = ip => { if(!ip) return null; const r = IPS[ip]; return el('span',{class:'chip ip'+(r&&r.flags.length?' flag':''),title:r&&r.flags.length?r.flags.join('; '):'',text:ip}); };
-const IPS = Object.fromEntries(D.ips.map(r=>[r.ip,r]));
+const ipchip = ip => { if(!ip) return null; const r = IPS.get(ip); const fl = r&&r.flags.length; return el('span',{class:'ip'+(fl?' flag':''),title:fl?r.flags.join('; '):'',text:ip}); };
 function pretty(v){ return typeof v==='string'? v : JSON.stringify(v,null,2); }
 function copyBtn(text){ return el('button',{class:'copy',onclick:e=>{ const b=e.currentTarget;
   const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,()=>fallback())}else fallback();
   function fallback(){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{document.execCommand('copy');done()}catch(_){}t.remove()} }},'Copy'); }
+const rank = s => SEV.indexOf(s);
+const worst = fs => fs.reduce((a,f)=> rank(f.severity)<rank(a)? f.severity : a, 'info');
 
 // header
 document.getElementById('title').textContent = M.case || 'M365 BEC triage report';
-const sub = document.getElementById('sub');
 const range = M.data_range || [];
 const C0 = M.counts, TOTAL = C0.audit + C0.directory + C0.signins + C0.mail;
 const IND = D.findings.filter(f=>f.kind==='indicator'), POS = D.findings.filter(f=>f.kind==='posture');
 const when = t => t ? fmt(t) : 'at collection';
-[ 'Generated '+fmt(M.generated)+' UTC',
-  range.length? 'Data '+fmt(range[0]).slice(0,10)+' → '+fmt(range[1]).slice(0,10) : '',
-  TOTAL.toLocaleString()+' records',
-  M.tool+' '+M.version ].filter(Boolean).forEach(s=>sub.append(el('span',null,s)));
+document.getElementById('sub').append('Generated '+fmt(M.generated).slice(0,16)+' UTC', el('br'),
+  (range.length? 'Data '+fmt(range[0]).slice(0,10)+' to '+fmt(range[1]).slice(0,10)+' · ' : '')+plural(TOTAL,'record')+' · '+M.tool+' '+M.version);
 document.getElementById('foot').textContent = M.tool+' '+M.version+' · home countries '+M.home_countries.join(', ')+
   ' · tenant domains '+(M.tenant_domains.join(', ')||'(none)')+' · correlation window '+M.window_hours+' h · run time '+M.runtime_s+' s';
 
@@ -186,38 +205,117 @@ function show(id){ for (const [t] of TABS){ document.getElementById('t-'+t).clas
   try{ history.replaceState(null,'','#'+id) }catch(_){}
   window.scrollTo(0,0); }
 for (const [t,label,n] of TABS) nav.append(el('button',{role:'tab','data-t':t,onclick:()=>show(t)},label, n!==undefined? el('span',{class:'n',text:n.toLocaleString()}):null));
+function openUser(user){ show('users'); const t=document.getElementById('u-'+user); if(t) t.scrollIntoView(); }
 
-// overview
+// overview: the case on a time axis, then each takeover step by step
 (function(){
   const s = document.getElementById('t-overview'), c = M.counts;
-  const k = (v,l,alert)=>el('div',{class:'kpi'+(alert&&v?' alert':'')},el('div',{class:'v',text:v.toLocaleString()}),el('div',{class:'l',text:l}));
-  s.append(el('div',{class:'kpis'}, k(c.likely,'likely compromised accounts',1), k(c.suspicious,'suspicious accounts'),
-    k(c.severity.critical+c.severity.high,'critical + high findings',1), k(c.flagged_ips,'flagged IP addresses'),
-    k(c.posture,'posture issues'), k(TOTAL,'records analysed')));
-  s.append(el('h2',null,'Accounts with indicators'));
-  if (!D.users.length){ s.append(el('div',{class:'card empty'},'No account-level indicators.')); }
-  else {
-    const tb = el('tbody');
-    for (const u of D.users){
-      const r = el('tr',{class:'clickable',onclick:()=>{show('users');const t=document.getElementById('u-'+u.user);if(t)t.scrollIntoView();}},
-        el('td',{class:'mono'},u.user),
-        el('td',null,verdict(u.verdict)),
-        el('td',{class:'mono'},String(u.score), el('span',{class:'bar'},el('i',{style:'width:'+u.score+'%'}))),
-        el('td',{class:'mono muted'}, u.first? fmt(u.first).slice(0,16)+' → '+fmt(u.last).slice(0,16) : '—'),
-        el('td',null,u.top));
-      tb.append(r);
+  const likely = D.users.filter(u=>u.verdict==='Likely compromised');
+  const locals = D.users.map(u=>u.user.split('@')[0]);
+  const short = u => { const l=u.split('@')[0]; return locals.filter(x=>x===l).length>1? u : l; };
+
+  // the headline, from the counts
+  const lead = el('p',{class:'lead'});
+  if (likely.length){
+    const days = [...new Set(likely.filter(u=>u.first).map(u=>dLong(Date.parse(u.first))))];
+    lead.append(plural(likely.length,'account')+' likely compromised');
+    if (days.length){ lead.append(': '); days.forEach((d,i)=>lead.append(i? (i===days.length-1?' and ':', ') : '', el('span',{class:'hot',text:d}))); }
+    lead.append('.');
+  } else if (c.suspicious) lead.append('No account is rated likely compromised. '+c.suspicious+' suspicious.');
+  else if (D.users.length) lead.append(plural(D.users.length,'account')+' to review. None is rated suspicious.');
+  else lead.append('No account-level indicators.');
+  s.append(lead);
+  const review = D.users.length - c.likely - c.suspicious;
+  s.append(el('p',{class:'leadsub'}, [likely.length&&c.suspicious? c.suspicious+' suspicious' : '', likely.length&&review>0? review+' to review' : '',
+    c.severity.critical+' critical and '+c.severity.high+' high findings', plural(c.flagged_ips,'flagged address').replace(/addresss$/,'addresses'), plural(c.posture,'posture issue')].filter(Boolean).join(' · ')));
+
+  // the time axis
+  const timed = D.findings.filter(f=>f.ts&&f.kind==='indicator').map(f=>Date.parse(f.ts)).filter(t=>!isNaN(t));
+  let t0 = range.length? Date.parse(range[0]) : Math.min(...timed), t1 = range.length? Date.parse(range[1]) : Math.max(...timed);
+  if (D.users.length && isFinite(t0) && isFinite(t1)){
+    if (t1-t0 < 36e5) { t0 -= 18e5; t1 += 18e5; }
+    const pos = t => Math.max(0, Math.min(100, (t-t0)/(t1-t0)*100));
+    const lanes = D.users.slice(0,15).map(u=>({label:short(u.user), full:u.user, score:u.score, v:u.verdict, fs:u.findings.map(id=>FBY.get(id)).filter(Boolean), go:()=>openUser(u.user)}));
+    const shared = IND.filter(f=>!f.user);
+    if (shared.length) lanes.push({label:'no single account', full:'Findings that name no single account', score:'', v:'', fs:shared, go:()=>show('findings')});
+    const anyStill = lanes.some(l=>l.fs.some(f=>!f.ts));
+    s.append(el('div',{class:'cap'}, el('span',null,'Findings by account across the data window, '+dShort(t0)+' to '+dShort(t1)+' (UTC)'),
+      el('span',{class:'key'}, el('i',{class:'c-critical',style:'margin-left:0'}),'critical', el('i',{class:'c-high'}),'high', el('i',{class:'c-medium'}),'medium', el('i',{class:'c-low'}),'low')));
+    const ticks = el('div',{class:'ticks'}, el('span',{style:'left:0'},dShort(t0)), el('span',{style:'right:0'},dShort(t1)));
+    const span = (t1-t0)/864e5, step = [1,2,5,7,10,14].find(x=>span/x<=8);
+    let lastMonth = new Date(t0).getUTCMonth();
+    for (let t = Math.ceil(t0/864e5)*864e5; t < t1; t += 864e5){
+      const d = new Date(t), dom = d.getUTCDate(), p = pos(t);
+      const hit = step? dom%step===0 : dom===1;
+      if (!hit || p<6 || p>94) continue;
+      ticks.append(el('span',{style:'left:'+p.toFixed(2)+'%'}, d.getUTCMonth()!==lastMonth||!step? dShort(t) : String(dom))); lastMonth = d.getUTCMonth();
     }
-    s.append(el('div',{class:'card tscroll'},el('table',null,el('thead',null,el('tr',null,
-      el('th',null,'Account'),el('th',null,'Verdict'),el('th',null,'Score'),el('th',null,'Suspicious window (UTC)'),el('th',null,'Strongest indicator'))),tb)));
+    const chart = el('div',{class:'chart'}, el('div',{class:'axis'}, el('div',{style:'flex:0 0 210px'}), ticks, anyStill? el('div',{class:'atc'},'at collection') : null));
+    lanes.forEach((l,i)=>{
+      const track = el('div',{class:'track'});
+      const pts = l.fs.filter(f=>f.ts).map(f=>({t:Date.parse(f.ts),f})).filter(x=>!isNaN(x.t)).sort((a,b)=>a.t-b.t);
+      const groups = []; const gap = (t1-t0)*0.05;
+      for (const x of pts){ const g = groups[groups.length-1]; if (g && x.t-g.b<=gap){ g.b=x.t; g.fs.push(x.f); } else groups.push({a:x.t,b:x.t,fs:[x.f]}); }
+      groups.forEach((g,gi)=>{
+        const sv = worst(g.fs), h = {critical:22,high:20,medium:18,low:14,info:14}[sv], a = pos(g.a), w = pos(g.b)-a;
+        track.append(el('i',{class:'c-'+sv, style:'left:'+a.toFixed(2)+'%;width:max(8px,'+w.toFixed(2)+'%);top:'+((30-h)/2)+'px;height:'+h+'px',
+          title:plural(g.fs.length,'finding')+', '+stamp(g.a)+(g.b>g.a?' to '+stamp(g.b):'')+(g.a<t0||g.b>t1?' (outside the data window)':'')}));
+        const next = groups[gi+1], prev = groups[gi-1];
+        if (g.fs.length>1){
+          if (a+w<=82 && (!next || pos(next.a)-(a+w)>12)) track.append(el('span',{style:'left:calc('+(a+w).toFixed(2)+'% + 14px)'}, g.fs.length>=10? g.fs.length+' findings' : String(g.fs.length)));
+          else if (!prev || a-pos(prev.b)>6) track.append(el('span',{style:'right:calc('+(100-a).toFixed(2)+'% + 6px)'},String(g.fs.length)));
+        }
+      });
+      const still = l.fs.filter(f=>!f.ts);
+      const atc = anyStill? el('div',{class:'atc',title:still.length? plural(still.length,'finding')+' from snapshots, with no time' : ''},
+        [...new Set(still.map(f=>f.severity))].sort((x,y)=>rank(x)-rank(y)).map(sv=>el('i',{class:'c-'+sv,style:'height:'+{critical:22,high:20,medium:18,low:14,info:14}[sv]+'px'}))) : null;
+      chart.append(el('div',{class:'lane'+(i===0?' first':'')+(i===lanes.length-1?' last':'')},
+        el('button',{class:'who',title:l.full,onclick:l.go}, el('b',null,l.label), l.score!==''? [' ', el('span',{class:l.v?vclass(l.v):''},String(l.score))] : null), track, atc));
+    });
+    s.append(el('div',{class:'tscroll'},chart));
+    if (D.users.length>15) s.append(el('p',{class:'muted'},'Showing the 15 highest-scoring accounts of '+D.users.length+'. The rest are on the Accounts tab.'));
   }
-  const top = IND.filter(f=>f.severity==='critical'||f.severity==='high');
-  s.append(el('h2',null,'Critical and high findings, in order'));
-  if(!top.length) s.append(el('div',{class:'card empty'},'None.'));
-  else { const tb=el('tbody'); for(const f of top) tb.append(el('tr',{class:'clickable',onclick:()=>openFinding(f.id)},
-      el('td',{class:'mono muted'},when(f.ts).slice(0,16)),el('td',null,sev(f.severity)),el('td',null,f.title),el('td',{class:'mono'},f.user||(f.rule==='MBX-TRANSPORT'?'tenant-wide':'(multiple)'))));
-    s.append(el('div',{class:'card tscroll'},el('table',null,el('thead',null,el('tr',null,el('th',null,'Time (UTC)'),el('th',null,'Severity'),el('th',null,'Finding'),el('th',null,'Account'))),tb))); }
+
+  // each takeover, step by step
+  const subjects = (likely.length? likely : D.users.slice(0,1)).slice(0,3);
+  for (const u of subjects){
+    const mine = u.findings.map(id=>FBY.get(id)).filter(f=>f&&f.ts&&!isNaN(Date.parse(f.ts)));
+    let pick = mine.filter(f=>rank(f.severity)<=1); if (pick.length<2) pick = mine.filter(f=>rank(f.severity)<=2);
+    if (!pick.length) continue;
+    const byMin = new Map();
+    for (const f of pick.sort((a,b)=>a.ts.localeCompare(b.ts)||rank(a.severity)-rank(b.severity))){ const k=f.ts.slice(0,16); if(!byMin.has(k)) byMin.set(k,[]); byMin.get(k).push(f); }
+    const steps = [...byMin.values()], MAX = 7;
+    const shown = steps.length<=MAX? steps : steps.map((g,i)=>({g,i})).sort((x,y)=>rank(x.g[0].severity)-rank(y.g[0].severity)||x.i-y.i).slice(0,MAX).sort((x,y)=>x.i-y.i).map(x=>x.g);
+    const a = Date.parse(shown[0][0].ts), b = Date.parse(shown[shown.length-1][0].ts), mins = Math.round((b-a)/6e4);
+    const dur = mins<120? plural(mins,'minute') : mins<2880? plural(Math.round(mins/60),'hour') : plural(Math.round(mins/1440),'day');
+    const tidy = t => { let x=t; for (const w of [' for ',' against ',' on ',' from ']) x=x.split(w+u.user).join(''); x=x.split(u.user+' ').join('').trim(); return x.charAt(0).toUpperCase()+x.slice(1); };
+    s.append(el('div',{class:'seqhead'}, el('h2',null,dLong(a)+', '+short(u.user)), shown.length>1? el('span',null,dur+' from the first step shown to the last') : null));
+    s.append(el('div',{class:'steps'}, shown.map(g=>{ const f=g[0], t=Date.parse(f.ts);
+      return el('button',{class:'step',title:f.id+' · '+f.rule,onclick:()=>openFinding(f.id)}, el('i',{class:'c-'+f.severity}),
+        el('b',null,(dLong(t)===dLong(a)?'':dShort(t)+' ')+hm(t)), el('span',null,tidy(f.title), g.length>1? el('em',null,' +'+(g.length-1)+' more') : null)); })));
+    if (steps.length>shown.length) s.append(el('p',{class:'muted'}, 'The strongest '+shown.length+' of '+steps.length+' steps. The rest are on the ', el('a',{href:'#',onclick:e=>{e.preventDefault();openUser(u.user)}},'Accounts tab'), '.'));
+  }
+
+  // what to do, and where it came from
+  const todo = D.users.filter(u=>u.actions.length).slice(0,8), bad = D.ips.filter(r=>r.flags.length).slice(0,8);
+  const left = el('div',{class:'wide'}), right = el('div',{class:'narrow'});
+  if (todo.length){
+    left.append(el('h2',null,'Do first'));
+    todo.forEach((u,i)=>left.append(el('div',{class:'row'+(i?'':' first')}, el('button',{class:'k',title:u.user,onclick:()=>openUser(u.user)},short(u.user)),
+      el('div',{class:'v'}, verdict(u.verdict), el('div',null, u.actions.slice(0,3).map(x=>x.title).concat(u.actions.length>3? [(u.actions.length-3)+' more'] : []).join(' · '))))));
+    left.append(el('p',null, el('a',{href:'#',onclick:e=>{e.preventDefault();show('users')}},'Response plans with commands')));
+  }
+  if (bad.length){
+    right.append(el('h2',null,'Flagged addresses'));
+    bad.forEach((r,i)=>right.append(el('div',{class:'rule'+(i?'':' first')}, el('b',null,r.ip), ' ',
+      [[r.city,r.country].filter(Boolean).join(', '), r.asn? 'AS'+r.asn+(r.provider?' '+r.provider:'') : ''].filter(Boolean).join(' · '),
+      el('div',{class:'muted',style:'font-size:14px'}, r.flags.join('; ')))));
+    right.append(el('p',null, el('a',{href:'#',onclick:e=>{e.preventDefault();show('ips')}},'All addresses')));
+  }
+  if (todo.length||bad.length) s.append(el('div',{class:'duo',style:'margin-top:38px'}, todo.length?left:null, bad.length?right:null));
+
   if (D.coverage.notes.length){ s.append(el('h2',null,'Before you rely on this'));
-    for (const n of D.coverage.notes) s.append(el('div',{class:'note'},n)); }
+    D.coverage.notes.forEach((n,i)=>s.append(el('div',{class:'rule'+(i?'':' first')},n))); }
 })();
 
 // findings
@@ -227,44 +325,45 @@ function findingCard(f){
   d.append(el('summary',null,'Details and evidence'));
   if (f.reasons.length) d.append(el('ul',{class:'reasons'}, f.reasons.map(r=>el('li',null,r))));
   const kv = el('dl',{class:'kv'});
-  kv.append(el('dt',null,'Rule'),el('dd',null,f.rule+' — '+f.rule_name));
-  if (f.mitre) kv.append(el('dt',null,'ATT&CK'),el('dd',{class:'mono'},f.mitre));
+  kv.append(el('dt',null,'Rule'),el('dd',null,f.rule+': '+f.rule_name));
+  if (f.mitre) kv.append(el('dt',null,'ATT&CK'),el('dd',null,f.mitre));
   for (const [k,v] of Object.entries(f.evidence||{})){
     kv.append(el('dt',null,k), el('dd',null, (typeof v==='object'&&v!==null)? el('pre',null,pretty(v)) : String(v)));
   }
   d.append(kv);
-  if (f.eids.length) d.append(el('button',{class:'toggle',onclick:()=>{tstate.q=f.id;tstate.user='';tstate.flag=false;syncTimeline();show('timeline');}},'Show '+f.eids.length+' event(s) in timeline'));
+  if (f.eids.length) d.append(el('button',{class:'toggle',onclick:()=>{tstate.q=f.id;tstate.user='';tstate.flag=false;syncTimeline();show('timeline');}},'Show '+plural(f.eids.length,'event')+' in the timeline'));
   if (f.raw) d.append(el('pre',null,JSON.stringify(f.raw,null,2)));
   return el('div',{class:'finding '+f.severity,id:'f-'+f.id},
-    el('div',{class:'fhead'}, sev(f.severity), el('span',{class:'t',text:f.title}), el('span',{class:'mono faint',text:f.id})),
-    el('div',{class:'fmeta'}, el('span',{class:'mono'},when(f.ts)), el('span',null,f.user||(f.kind==='posture'||f.rule==='MBX-TRANSPORT'?'tenant-wide':'(multiple accounts)')), f.ip? el('span',null,ipchip(f.ip)):null, el('span',{class:'mono'},f.rule)),
+    el('div',{class:'fhead'}, sev(f.severity), el('span',{class:'t',text:f.title}), el('span',{class:'muted',text:f.id})),
+    el('div',{class:'fmeta'}, el('span',null,when(f.ts)), el('span',null,f.user||(f.kind==='posture'||f.rule==='MBX-TRANSPORT'?'tenant-wide':'(multiple accounts)')), f.ip? el('span',null,ipchip(f.ip)):null, el('span',null,f.rule)),
     el('p',{class:'fsum'},f.summary), d);
 }
 (function(){
   const s = document.getElementById('t-findings');
   const bar = el('div',{class:'filters'});
-  for (const v of SEV){ const b = el('button',{class:'toggle on '+v,onclick:()=>{fstate.sev.has(v)?fstate.sev.delete(v):fstate.sev.add(v); b.classList.toggle('on'); draw();}},
-    v+' '+IND.filter(f=>f.severity===v).length); bar.append(b); }
-  const us = el('select',{onchange:e=>{fstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'),
+  for (const v of SEV){ const b = el('button',{class:'toggle on','aria-pressed':'true',onclick:()=>{fstate.sev.has(v)?fstate.sev.delete(v):fstate.sev.add(v); b.setAttribute('aria-pressed',String(b.classList.toggle('on'))); draw();}},
+    el('i',{class:v==='info'?'':'c-'+v,style:v==='info'?'border:1px solid var(--muted)':''}), v+' '+IND.filter(f=>f.severity===v).length); bar.append(b); }
+  const us = el('select',{'aria-label':'Account',onchange:e=>{fstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'),
     [...new Set(IND.map(f=>f.user).filter(Boolean))].sort().map(u=>el('option',{value:u},u)));
-  const rs = el('select',{onchange:e=>{fstate.rule=e.target.value;draw()}}, el('option',{value:''},'All rules'),
+  const rs = el('select',{'aria-label':'Rule',onchange:e=>{fstate.rule=e.target.value;draw()}}, el('option',{value:''},'All rules'),
     [...new Set(IND.map(f=>f.rule))].sort().map(r=>el('option',{value:r},r)));
-  const q = el('input',{type:'search',placeholder:'Search findings…',oninput:e=>{fstate.q=e.target.value.toLowerCase();draw()}});
+  const q = el('input',{type:'search','aria-label':'Search findings',placeholder:'Search findings',oninput:e=>{fstate.q=e.target.value.toLowerCase();draw()}});
   bar.append(us,rs,q); s.append(bar);
   const list = el('div'); s.append(list);
   function draw(){
     list.replaceChildren();
     const fs = IND.filter(f=>fstate.sev.has(f.severity)&&(!fstate.user||f.user===fstate.user)&&(!fstate.rule||f.rule===fstate.rule)&&
       (!fstate.q||JSON.stringify([f.title,f.summary,f.user,f.ip,f.id,f.reasons,f.evidence]).toLowerCase().includes(fstate.q)));
-    if(!fs.length){ list.append(el('div',{class:'card empty'},'No findings match.')); return; }
-    fs.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)||(a.ts||'~').localeCompare(b.ts||'~')).forEach(f=>list.append(findingCard(f)));
+    if(!fs.length){ list.append(el('div',{class:'empty'},'No findings match.')); return; }
+    fs.slice().sort((a,b)=>rank(a.severity)-rank(b.severity)||(a.ts||'~').localeCompare(b.ts||'~')).forEach(f=>list.append(findingCard(f)));
   }
   draw();
   window.__drawFindings = draw;
 })();
-function openFinding(id){ if (FBY[id] && FBY[id].kind==='posture'){ show('posture'); const p=document.getElementById('f-'+id); if(p){p.scrollIntoView({block:'center'}); p.querySelector('details').open=true;} return; }
+function openFinding(id){ const hit = FBY.get(id);
+  if (hit && hit.kind==='posture'){ show('posture'); const p=document.getElementById('f-'+id); if(p){p.scrollIntoView({block:'center'}); p.querySelector('details').open=true;} return; }
   fstate.sev=new Set(SEV); fstate.user='';fstate.rule='';fstate.q='';
-  document.querySelectorAll('#t-findings .toggle').forEach(b=>b.classList.add('on'));
+  document.querySelectorAll('#t-findings .toggle').forEach(b=>{b.classList.add('on');b.setAttribute('aria-pressed','true')});
   document.querySelectorAll('#t-findings select').forEach(s=>s.value=''); document.querySelector('#t-findings input').value='';
   window.__drawFindings(); show('findings'); const c=document.getElementById('f-'+id);
   if(c){ c.scrollIntoView({block:'center'}); c.querySelector('details').open=true; } }
@@ -272,38 +371,36 @@ function openFinding(id){ if (FBY[id] && FBY[id].kind==='posture'){ show('postur
 // accounts
 (function(){
   const s = document.getElementById('t-users');
-  if(!D.users.length){ s.append(el('div',{class:'card empty'},'No account-level indicators.')); return; }
+  if(!D.users.length){ s.append(el('div',{class:'empty'},'No account-level indicators.')); return; }
   for (const u of D.users){
     const acts = el('div');
     if(!u.actions.length) acts.append(el('p',{class:'muted'},'No specific actions suggested.'));
-    for (const a of u.actions){
-      acts.append(el('div',{class:'act'}, el('b',null,a.title), el('p',null,a.text),
-        a.cmd? el('div',{class:'cmd'}, el('pre',null,a.cmd), copyBtn(a.cmd)) : null));
-    }
+    u.actions.forEach((a,i)=>acts.append(el('div',{class:'act'}, el('b',null,(i+1)+'. '+a.title), el('p',null,a.text),
+        a.cmd? el('div',{class:'cmd'}, el('pre',null,a.cmd), copyBtn(a.cmd)) : null)));
     const fl = el('div',{class:'flist'});
-    for (const id of u.findings){ const f = FBY[id];
-      fl.append(el('div',null, sev(f.severity), el('span',{class:'mono faint'},f.ts? fmt(f.ts).slice(5,16) : 'snapshot'), el('a',{onclick:()=>openFinding(id)},f.title))); }
+    for (const id of u.findings){ const f = FBY.get(id); if(!f) continue;
+      fl.append(el('div',null, sev(f.severity), el('span',{class:'muted'},f.ts? stamp(Date.parse(f.ts)) : 'snapshot'), el('a',{onclick:()=>openFinding(id)},f.title))); }
     const prof = el('dl',{class:'kv'});
-    for (const [k,v] of Object.entries(u.profile)) prof.append(el('dt',null,k), el('dd',{class:'mono'}, Array.isArray(v)? v.join(', ')||'—' : (typeof v==='object'? Object.entries(v).map(([a,b])=>a+' '+b).join(', ')||'—' : String(v))));
+    for (const [k,v] of Object.entries(u.profile)) prof.append(el('dt',null,k), el('dd',null, Array.isArray(v)? v.join(', ')||'none' : (typeof v==='object'? Object.entries(v).map(([a,b])=>a+' '+b).join(', ')||'none' : String(v))));
     s.append(el('div',{class:'ucard',id:'u-'+u.user},
       el('div',{class:'uhead'}, el('span',{class:'n'},u.user), verdict(u.verdict),
         u.privileged.length? el('span',{class:'verdict v-likely',title:u.privileged.join(', ')},'Privileged') : null,
-        el('span',{class:'mono muted'},'score '+u.score+'/100'),
+        el('span',{class:'muted'},'score '+u.score+' of 100'),
         el('button',{class:'toggle',onclick:()=>{tstate.user=u.user;tstate.q='';tstate.flag=true;syncTimeline();show('timeline');}},'Flagged timeline')),
-      u.first? el('div',{class:'fmeta'}, el('span',null,'Suspicious activity '+fmt(u.first)+' → '+fmt(u.last)+' UTC')) : null,
+      u.first? el('div',{class:'fmeta'}, el('span',null,'Suspicious activity '+fmt(u.first).slice(0,16)+' to '+fmt(u.last).slice(0,16)+' UTC')) : null,
       (u.privileged.length||u.context.length)? el('ul',{class:'reasons ctx'}, u.privileged.length? el('li',null,'Holds '+u.privileged.join(', ')+'.') : null, u.context.map(c=>el('li',null,c))) : null,
       el('div',{class:'cols'},
-        el('div',null, el('h3',null,'Suggested response'), acts),
-        el('div',null, el('h3',null,'Findings'), fl, el('h3',{style:'margin-top:16px'},'Sign-in profile'), prof))));
+        el('div',null, el('h3',null,'Suggested response, in order'), acts),
+        el('div',null, el('h3',null,'Findings'), fl, el('h3',{style:'margin-top:22px'},'Sign-in profile'), prof))));
   }
 })();
 
 // posture
 (function(){
   const s = document.getElementById('t-posture');
-  s.append(el('p',{class:'muted',style:'margin-top:0'},'Tenant configuration that let the attack work or would hide the next one. These are not scored against any account.'));
-  if(!POS.length){ s.append(el('div',{class:'card empty'},'No posture issues found in the loaded snapshots.')); return; }
-  POS.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)).forEach(f=>s.append(findingCard(f)));
+  s.append(el('p',{class:'muted',style:'margin-top:0;max-width:90ch'},'Tenant configuration that let the attack work or would hide the next one. These are not scored against any account.'));
+  if(!POS.length){ s.append(el('div',{class:'empty'},'No posture issues found in the loaded snapshots.')); return; }
+  POS.slice().sort((a,b)=>rank(a.severity)-rank(b.severity)).forEach(f=>s.append(findingCard(f)));
 })();
 
 // timeline
@@ -313,14 +410,14 @@ let syncTimeline = ()=>{};
   const s = document.getElementById('t-timeline');
   const bar = el('div',{class:'filters'});
   const users = [...new Set(D.timeline.map(r=>r[2]).filter(Boolean))].sort();
-  const us = el('select',{onchange:e=>{tstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'), users.map(u=>el('option',{value:u},u)));
-  const ss = el('select',{onchange:e=>{tstate.src=e.target.value;draw()}}, el('option',{value:''},'All sources'), el('option',{value:'Audit'},'Mailbox / file audit'), el('option',{value:'Directory'},'Directory changes'), el('option',{value:'Sign-in'},'Sign-ins'), el('option',{value:'Mail'},'Message trace'));
+  const us = el('select',{'aria-label':'Account',onchange:e=>{tstate.user=e.target.value;draw()}}, el('option',{value:''},'All accounts'), users.map(u=>el('option',{value:u},u)));
+  const ss = el('select',{'aria-label':'Source',onchange:e=>{tstate.src=e.target.value;draw()}}, el('option',{value:''},'All sources'), el('option',{value:'Audit'},'Mailbox / file audit'), el('option',{value:'Directory'},'Directory changes'), el('option',{value:'Sign-in'},'Sign-ins'), el('option',{value:'Mail'},'Message trace'));
   const fc = el('input',{type:'checkbox',onchange:e=>{tstate.flag=e.target.checked;draw()}});
-  const q = el('input',{type:'search',placeholder:'Filter: IP, operation, finding ID, text…',oninput:e=>{tstate.q=e.target.value.toLowerCase();draw()}});
+  const q = el('input',{type:'search','aria-label':'Filter the timeline',placeholder:'Filter: IP, operation, finding ID, text',oninput:e=>{tstate.q=e.target.value.toLowerCase();draw()}});
   bar.append(us,ss,el('label',{class:'chk'},fc,'Flagged only'),q); s.append(bar);
-  const info = el('div',{class:'muted',style:'font-size:12px;margin:-4px 0 8px'});
+  const info = el('div',{class:'muted',style:'font-size:13px;margin:-4px 0 8px'});
   const tb = el('tbody');
-  s.append(info, el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Time (UTC)'),el('th',null,'Source'),
+  s.append(info, el('div',{class:'tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Time (UTC)'),el('th',null,'Source'),
     el('th',null,'Account'),el('th',null,'Operation'),el('th',null,'IP'),el('th',null,'CC'),el('th',null,'Detail'),el('th',null,'Findings'))), tb)));
   const LIMIT = 1500;
   function draw(){
@@ -328,12 +425,12 @@ let syncTimeline = ()=>{};
       (!tstate.q||(r.slice(0,7).join(' ')+' '+r[8].join(' ')).toLowerCase().includes(tstate.q)));
     tb.replaceChildren();
     for (const r of rows.slice(0,LIMIT)){
-      tb.append(el('tr',{class:r[7]?'flag':''}, el('td',{class:'mono nw'},fmt(r[0])), el('td',{class:'muted nw'},r[1]),
-        el('td',{class:'mono'},r[2]), el('td',{class:'nw'},r[3]), el('td',null,ipchip(r[4])), el('td',{class:'mono'},r[5]),
+      tb.append(el('tr',{class:r[7]?'flag':''}, el('td',{class:'nw'},fmt(r[0])), el('td',{class:'muted nw'},r[1]),
+        el('td',null,r[2]), el('td',{class:'nw'},r[3]), el('td',null,ipchip(r[4])), el('td',null,r[5]),
         el('td',{class:'det'},r[6]),
-        el('td',null, r[8].map(id=>el('a',{class:'chip',href:'#',onclick:e=>{e.preventDefault();openFinding(id)}},id)))));
+        el('td',null, r[8].map(id=>el('a',{class:'fid',href:'#',onclick:e=>{e.preventDefault();openFinding(id)}},id)))));
     }
-    info.textContent = rows.length.toLocaleString()+' event(s)'+(rows.length>LIMIT?' — showing the first '+LIMIT+'; narrow the filter or use timeline.csv':'');
+    info.textContent = plural(rows.length,'event')+(rows.length>LIMIT?'. Showing the first '+LIMIT+'; narrow the filter or use timeline.csv':'');
   }
   syncTimeline = ()=>{ us.value=tstate.user; ss.value=tstate.src; fc.checked=tstate.flag; q.value=tstate.q; draw(); };
   draw();
@@ -344,16 +441,16 @@ let syncTimeline = ()=>{};
   const s = document.getElementById('t-ips');
   const tb = el('tbody');
   for (const r of D.ips){
-    tb.append(el('tr',{class:r.flags.length?'flag':''}, el('td',{class:'mono'},r.ip+(r.ioc?' (IOC)':'')),
-      el('td',null, r.flags.length? r.flags.map(f=>el('span',{class:'chip flag'},f)) : el('span',{class:'faint'},'—')),
+    tb.append(el('tr',{class:r.flags.length?'flag':''}, el('td',null,el('b',null,r.ip),r.ioc?' (IOC)':''),
+      el('td',{class:r.flags.length?'t-high':'muted'}, r.flags.length? r.flags.join('; ') : 'not flagged'),
       el('td',null,[r.city,r.country].filter(Boolean).join(', ')),
-      el('td',{class:'mono'}, r.asn? 'AS'+r.asn+(r.provider?' '+r.provider:'') : ''),
-      el('td',{class:'mono',style:'max-width:260px;word-break:break-all'}, r.users.slice(0,6).join(', ')+(r.users.length>6?' +'+(r.users.length-6):'')),
-      el('td',{class:'mono'},String(r.ok)), el('td',{class:'mono'},String(r.fail)), el('td',{class:'mono'},String(r.ual)),
-      el('td',{class:'mono muted',style:'white-space:nowrap'},fmt(r.first).slice(0,16)+' → '+fmt(r.last).slice(0,16)),
+      el('td',null, r.asn? 'AS'+r.asn+(r.provider?' '+r.provider:'') : ''),
+      el('td',{style:'max-width:260px;overflow-wrap:anywhere'}, r.users.slice(0,6).join(', ')+(r.users.length>6?' +'+(r.users.length-6):'')),
+      el('td',null,String(r.ok)), el('td',null,String(r.fail)), el('td',null,String(r.ual)),
+      el('td',{class:'muted nw'},fmt(r.first).slice(0,16)+' to '+fmt(r.last).slice(0,16)),
       el('td',null, el('button',{class:'toggle',onclick:()=>{tstate.user='';tstate.flag=false;tstate.q=r.ip;syncTimeline();show('timeline');}},'Events'))));
   }
-  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'IP'),el('th',null,'Why flagged'),
+  s.append(el('div',{class:'tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'IP'),el('th',null,'Why flagged'),
     el('th',null,'Location'),el('th',null,'Network'),el('th',null,'Accounts'),el('th',null,'Sign-in OK'),el('th',null,'Failed'),el('th',null,'Audit events'),el('th',null,'Seen (UTC)'),el('th',null,''))), tb)));
 })();
 
@@ -362,13 +459,13 @@ let syncTimeline = ()=>{};
   const s = document.getElementById('t-coverage'), C = D.coverage;
   s.append(el('h2',null,'What the data can and cannot show'));
   if (!C.notes.length) s.append(el('p',{class:'muted'},'No coverage gaps detected.'));
-  for (const n of C.notes) s.append(el('div',{class:'note'},n));
-  for (const w of C.warnings) s.append(el('div',{class:'note'},'Input warning: '+w));
+  const all = C.notes.concat(C.warnings.map(w=>'Input warning: '+w));
+  all.forEach((n,i)=>s.append(el('div',{class:'rule'+(i?'':' first')},n)));
   for (const c of (C.collections||[])) {
     s.append(el('h2',null,'Collection'));
-    const kv = el('dl',{class:'kv card',style:'padding:12px'});
+    const kv = el('dl',{class:'kv'});
     const op = c.operator||{};
-    [['Case',c.case],['Collected',fmt(c.started)+' → '+fmt(c.finished)+' UTC'],['Window',c.window],['Accounts',(c.accounts||[]).join(', ')||'(tenant-wide)'],
+    [['Case',c.case],['Collected',fmt(c.started)+' to '+fmt(c.finished)+' UTC'],['Window',c.window],['Accounts',(c.accounts||[]).join(', ')||'(tenant-wide)'],
      ['Tenant',c.tenant],['Operator',[op.graph_account||op.graph_app, op.exchange_account].filter(Boolean).join(' / ')],['Host',(op.os_user||'')+'@'+(op.host||'')],
      ['Integrity', c.verified? 'Every file in the folder matches its hash in collection.json'
         : 'FAILED: '+[['changed',c.changed],['missing',c.missing],['not in the manifest',c.unlisted]].filter(x=>(x[1]||[]).length).map(x=>x[0]+' '+x[1].join(', ')).join('; ')
@@ -378,28 +475,30 @@ let syncTimeline = ()=>{};
     s.append(kv);
   }
   s.append(el('h2',null,'Sources'));
-  s.append(el('div',{class:'card',style:'padding:12px'}, C.sources.map(x=>el('span',{class:'chip',style:x.records?'':'opacity:.55'}, x.source+' '+x.records.toLocaleString()))));
+  s.append(el('div',{class:'tally'}, C.sources.map(x=>el('div',{class:x.records?'':'zero'}, el('span',null,x.source), el('span',null,x.records.toLocaleString())))));
   s.append(el('h2',null,'Input files'));
   const ti = el('tbody');
-  for (const f of C.inputs) ti.append(el('tr',null, el('td',{class:'mono'},f.file), el('td',null,f.kind),
-    el('td',{class:'mono'},f.records.toLocaleString()), el('td',{class:'mono'},String(f.errors)), el('td',{class:'mono',style:'word-break:break-all'},f.sha256)));
-  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'File'),el('th',null,'Detected as'),
+  for (const f of C.inputs) ti.append(el('tr',null, el('td',null,f.file), el('td',null,f.kind),
+    el('td',null,f.records.toLocaleString()), el('td',null,String(f.errors)), el('td',{style:'overflow-wrap:anywhere;font:12.5px var(--mono)'},f.sha256)));
+  s.append(el('div',{class:'tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'File'),el('th',null,'Detected as'),
     el('th',null,'Records'),el('th',null,'Parse errors'),el('th',null,'SHA-256'))), ti)));
   s.append(el('h2',null,'Detections'));
   const tr = el('tbody');
-  for (const r of C.rules) tr.append(el('tr',null, el('td',{class:'mono'},r.rule), el('td',null,r.name), el('td',{class:'mono muted'},r.mitre),
-    el('td',{class:r.status==='ran'?'ok':'skip'}, r.status+(r.note?' — '+r.note:'')), el('td',{class:'mono'},String(r.hits))));
-  s.append(el('div',{class:'card tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Rule'),el('th',null,'Detects'),
+  for (const r of C.rules) tr.append(el('tr',null, el('td',{class:'nw'},r.rule), el('td',null,r.name), el('td',{class:'muted'},r.mitre),
+    el('td',{class:r.status==='ran'?'ok':'skip'}, r.status+(r.note?': '+r.note:'')), el('td',null,String(r.hits))));
+  s.append(el('div',{class:'tscroll'}, el('table',null, el('thead',null, el('tr',null, el('th',null,'Rule'),el('th',null,'Detects'),
     el('th',null,'ATT&CK'),el('th',null,'Status'),el('th',null,'Hits'))), tr)));
   s.append(el('h2',null,'Audit operations present (top 40)'));
-  s.append(el('div',{class:'card',style:'padding:12px'}, C.operations.map(([o,n])=>el('span',{class:'chip'},o+' '+n.toLocaleString()))));
+  s.append(el('div',{class:'tally'}, C.operations.map(([o,n])=>el('div',null, el('span',null,o), el('span',null,n.toLocaleString())))));
 })();
 
-// theme
-const root = document.documentElement;
-try{ const t = localStorage.getItem('bec-theme'); if(t) root.dataset.theme=t; }catch(_){}
-document.getElementById('theme').onclick = ()=>{ const dark = root.dataset.theme? root.dataset.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark? 'light':'dark'; try{ localStorage.setItem('bec-theme', root.dataset.theme) }catch(_){} };
+// theme: dark unless the reader picks light
+const root = document.documentElement, tbtn = document.getElementById('theme');
+const paint = () => { tbtn.textContent = root.dataset.theme==='light'? 'Dark theme' : 'Light theme'; };
+try{ if (localStorage.getItem('bec-theme')==='light') root.dataset.theme='light'; }catch(_){}
+paint();
+tbtn.onclick = ()=>{ if (root.dataset.theme==='light') delete root.dataset.theme; else root.dataset.theme='light';
+  try{ localStorage.setItem('bec-theme', root.dataset.theme||'dark') }catch(_){} paint(); };
 
 const start = (location.hash||'').slice(1);
 show(TABS.some(t=>t[0]===start)? start : 'overview');

@@ -25,7 +25,7 @@ It reads [Microsoft-Extractor-Suite](https://github.com/invictus-ir/Microsoft-Ex
 
 ![Overview](docs/report-overview.png)
 
-> **Status: v0.4, early.** The detections are heuristics tuned against synthetic data and public BEC tradecraft. Treat findings as leads for an analyst to verify, not conclusions. v0.1 was a Python prototype; it is preserved on the `python-prototype` branch.
+> **Status: v0.4.** The detections are heuristics built on public BEC tradecraft. Treat findings as leads for an analyst to verify, not conclusions. v0.1 was a Python prototype; it is preserved on the `python-prototype` branch.
 
 ## Requirements
 
@@ -135,7 +135,7 @@ Things worth knowing about the inputs:
 
 | File | Contents |
 |---|---|
-| `report.html` | Self-contained report with Overview, Findings, Accounts, Posture, Timeline, IP addresses and Coverage tabs. Light and dark themes; prints to PDF. |
+| `report.html` | Self-contained report with Overview, Findings, Accounts, Posture, Timeline, IP addresses and Coverage tabs. Dark by default with a light theme; prints to PDF in light. Uses Arial, or Liberation Sans where Arial is not installed, so nothing is downloaded. |
 | `findings.json` | Findings, per-account verdicts and response plans, run metadata |
 | `findings.csv` | One row per finding, for tickets and spreadsheets |
 | `timeline.csv` | Every event across all sources, with flagged rows and linked finding IDs |
@@ -181,9 +181,9 @@ Invoke-Pester ./tests
 
 The MCP server is tested as a running process driven over stdio: protocol handshake, every tool, error codes, and redaction: no listed account, name, ID or case name may appear in any result, and pseudonyms passed back as arguments must resolve.
 
-BecCollect is tested against a fake tenant (`tests/FakeTenant.ps1`) built from the sample data: paging, audit-search sessions that come back short, failure isolation, read-only calls, hash verification (changed, added and missing files, and a rewritten manifest), and a collect-then-analyse run that must reach the same verdicts.
+BecCollect's tests run a full collection with `tests/FakeTenant.ps1` standing in for Graph and Exchange Online, so the suite needs no network or credentials. They cover paging, audit-search sessions that come back short, failure isolation, read-only calls, hash verification (changed, added and missing files, and a rewritten manifest), and a collect-then-analyse run that must reach the same verdicts.
 
-The tests cover the sample scenario end to end, every input path (Purview CSV, Extractor-Suite CSV, concatenated JSON, JSONL, portal CSV sign-ins, the UAL-logon fallback, lossy AuditData-only CSV), de-duplication, time filters, and hostile text in the report, the suggested commands and the CSV files. Small synthetic cases check that ordinary activity (mistyped passwords behind an office address, a daily VPN, a tidy-up of inbox rules) does not produce a verdict. GitHub Actions runs them on Windows and Linux.
+The tests cover the sample scenario end to end, every input path (Purview CSV, Extractor-Suite CSV, concatenated JSON, JSONL, portal CSV sign-ins, the UAL-logon fallback, lossy AuditData-only CSV), de-duplication, time filters, and hostile text in the report, the suggested commands and the CSV files. Further cases check that ordinary activity (mistyped passwords behind an office address, a daily VPN, a tidy-up of inbox rules) does not produce a verdict. GitHub Actions runs them on Windows and Linux.
 
 ## Citing
 
